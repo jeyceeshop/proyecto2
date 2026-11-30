@@ -16,7 +16,11 @@ const footer = document.querySelector('#footer');
 let stopWatching = () => {};
 let disposePage = () => {};
 const t = (es, en) => language === 'en' ? en : es;
-const title = () => t('¿El enemigo dentro del código?', 'The enemy within the code?');
+const titleParts = () => [
+  t('¿Puede una inteligencia artificial crear software', 'Can artificial intelligence create software'),
+  t('que ni siquiera sus creadores puedan proteger?', 'that even its creators cannot protect?')
+];
+const title = () => titleParts().join(' ');
 const institution = () => t('Instituto Técnico Superior Especializado', 'Specialized Higher Technical Institute');
 const course = () => t('Redacción de informes', 'Report Writing');
 const date = () => new Intl.DateTimeFormat(language, {dateStyle: 'long', timeZone: 'UTC'}).format(new Date('2026-10-26'));
@@ -34,7 +38,7 @@ function home() {
       <img src="/static/cover.webp" alt="${t('Pantallas con líneas de código y luces turquesa y ámbar', 'Screens displaying source code in teal and amber light')}">
       <div class="wrap">
         <p class="eyebrow">${t('Proyecto de investigación', 'Research project')} · ITSE</p>
-        <h1>${t('¿El enemigo', 'The enemy')} <span>${t('dentro del código?', 'within the code?')}</span></h1>
+        <h1>${titleParts()[0]} <span>${titleParts()[1]}</span></h1>
         <p>${t('Riesgos de confiar demasiado en el código generado por inteligencia artificial.', 'The risks of relying too heavily on AI-generated code.')}</p>
         <div class="actions">${cards().map(([route], i) =>
           `<a class="btn ${i === 0 ? 'primary' : ''}" href="${route[0]}">${label(route)}${i === 0 ? ' <span aria-hidden="true">→</span>' : ''}</a>`

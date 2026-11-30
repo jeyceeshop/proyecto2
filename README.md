@@ -1,4 +1,4 @@
-# ¿El enemigo dentro del código?
+# ¿Puede una inteligencia artificial crear software que ni siquiera sus creadores puedan proteger?
 
 Proyecto académico del ITSE, grupo CRA 14. El sitio usa Flask, SQLite y JavaScript.
 
