@@ -31,7 +31,7 @@ Para publicar el portal se requiere un alojamiento con servidor WSGI, HTTPS y al
 
 ## Contenido pendiente
 
-Confirmar el nombre de pila de Tejeina y completar los perfiles de los cuatro integrantes. Registrar las materias y unidades, cargar las evidencias autorizadas y completar resultados, conclusiones y anexos. La portada ilustrativa fue generada con IA. El informe usa las fotografías entregadas como guía de contenido y estructura.
+Confirmar el nombre de pila de Tejeina y completar los perfiles de los cuatro integrantes. Registrar las materias y unidades, cargar las evidencias autorizadas y completar los resultados propios y las fichas de los anexos. La portada y el informe usan capturas de Visual Studio Code con atribución y licencia junto a cada imagen. El informe usa las fotografías entregadas como guía de contenido y estructura.
 
 ## Publicación en Vercel
 

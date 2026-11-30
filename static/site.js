@@ -1,4 +1,4 @@
-import { chapters, references } from './research.js';
+import { appendices, chapters, figures, references } from './research.js';
 import { renderPortfolio, renderPortal } from './portal.js';
 
 const routes = [
@@ -30,12 +30,13 @@ const cards = () => [
   [routes[3], '♧', t('Perfiles del equipo de investigación del grupo CRA 14.', 'Profiles of the CRA 14 research team.')]
 ];
 const label = route => t(route[1], route[2]);
-const credit = () => t('Imagen ilustrativa generada con IA', 'Illustration generated with AI');
+const license = 'https://creativecommons.org/licenses/by/3.0/us/';
+const credit = figure => `<a href="${figure.source}">Microsoft · Visual Studio Code</a> · <a href="${license}">CC BY 3.0 US</a>`;
 
 function home() {
   return `
     <section class="hero">
-      <img src="/static/cover.webp" alt="${t('Pantallas con líneas de código y luces turquesa y ámbar', 'Screens displaying source code in teal and amber light')}">
+      <img src="/static/cover.webp" alt="${t(...figures[7].alt)}">
       <div class="wrap">
         <p class="eyebrow">${t('Proyecto de investigación', 'Research project')} · ITSE</p>
         <h1>${titleParts()[0]} <span>${titleParts()[1]}</span></h1>
@@ -44,7 +45,7 @@ function home() {
           `<a class="btn ${i === 0 ? 'primary' : ''}" href="${route[0]}">${label(route)}${i === 0 ? ' <span aria-hidden="true">→</span>' : ''}</a>`
         ).join('')}</div>
       </div>
-      <small class="credit">${credit()}</small>
+      <small class="credit">${credit(figures[7])}</small>
     </section>
     <div class="strip"><dl class="wrap meta">
       <div><dt>${t('Institución', 'Institution')}</dt><dd>${institution()}</dd></div>
@@ -62,6 +63,23 @@ function home() {
 
 function pageHeading(heading, subtitle) {
   return `<section class="subhero"><div class="wrap"><p class="eyebrow">ITSE · CRA 14</p><h1>${heading}</h1><p class="muted">${subtitle}</p></div></section>`;
+}
+
+function researchFigure(figure) {
+  return `<figure class="research-figure">
+    <a href="/static/${figure.file}"><img loading="lazy" src="/static/${figure.file}" alt="${t(...figure.alt)}"></a>
+    <figcaption>${t(...figure.caption)} ${credit(figure)}. ${t('Captura redimensionada.', 'Resized screenshot.')}</figcaption>
+  </figure>`;
+}
+
+function appendixMarkup() {
+  return `<div class="appendices stack">${appendices.map(({title, items, fields, steps}) => `
+    <div class="card appendix-card">
+      <h3>${t(...title)}</h3>
+      ${items ? `<ul class="checklist">${items.map(item => `<li>${t(...item)}</li>`).join('')}</ul>` : ''}
+      ${fields ? `<dl class="worksheet">${fields.map(field => `<div><dt>${t(...field)}</dt><dd aria-hidden="true"></dd></div>`).join('')}</dl>` : ''}
+      ${steps ? `<ol>${steps.map(step => `<li>${t(...step)}</li>`).join('')}</ol>` : ''}
+    </div>`).join('')}</div>`;
 }
 
 function research() {
@@ -82,8 +100,10 @@ function research() {
               return `<h3>${text.slice(0, end)}</h3><p>${text.slice(end + 2)}</p>`;
             }).join('')}
             ${i === 5 ? `<figure><div class="diagram"><span>${t('Propuesta de IA', 'AI suggestion')}</span><b aria-hidden="true">→</b><span>${t('Revisión humana', 'Human review')}</span><b aria-hidden="true">→</b><span>${t('Pruebas de seguridad', 'Security testing')}</span></div><figcaption>${t('Diagrama propio del sitio. Secuencia de revisión del código propuesto.', 'Original site diagram. Review sequence for suggested code.')}</figcaption></figure>` : ''}
-            ${i === 11 ? references.map(([author, year, name, url]) =>
-              `<p>${author} ${t(...year)} <cite>${name}</cite>. <a href="${url}">${url}</a></p>`).join('') : ''}
+            ${figures[i] ? researchFigure(figures[i]) : ''}
+            ${i === 11 ? references.map(([author, year, name, url, proceedings, pages, publisher]) =>
+              `<p>${author} ${t(...year)} ${proceedings ? `${name}. ${t('En', 'In')} <cite>${proceedings}</cite> (pp. ${pages}). ${publisher}` : `<cite>${name}</cite>.`} <a href="${url}">${url}</a></p>`).join('') : ''}
+            ${i === 12 ? appendixMarkup() : ''}
           </section>`).join('')}
       </article>
     </div>`;
