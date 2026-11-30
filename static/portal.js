@@ -1,9 +1,9 @@
-import { maxSupabaseFile, supabaseApi, supabaseEnabled } from './supabase-portfolio.js';
+import { digitalGuide, subjectLabel, subjectNames, unitLabel } from './curriculum.js';
+import { allowedFiles, maxSupabaseFile, supabaseApi, supabaseEnabled } from './supabase-portfolio.js';
 
 export const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
-const draft = { files: [], title: '', description: '', learning: '', subject: '', unit: '', owner: null };
 const limits = { count: 10, bytes: 100_000_000 };
 
 export async function api(path, options = {}) {
@@ -33,30 +33,34 @@ export function filesMarkup(files) {
   }).join('')}</ul>`;
 }
 
+const draft = { owner: null, fields: {}, files: [], open: false, edit: null };
+const resetDraft = owner => Object.assign(draft, { owner, fields: {}, files: [], open: false, edit: null });
+
 export function renderPortal(panel, t) {
-  let csrf;
   let disposed = false;
-  panel.innerHTML = `<p role="status">${t('Cargando portal…', 'Loading portal…')}</p>`;
-  const post = (path, body) => api(path, {
-    method: 'POST',
-    headers: {'X-CSRF-Token': csrf, ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'})},
-    body: body instanceof FormData ? body : JSON.stringify(body),
-  });
+  const present = () => !disposed && panel.isConnected;
+  const post = (path, body) => api(path, { method: 'POST', body });
+  const statusLabel = state => ({
+    pending: t('Pendiente', 'Pending'),
+    approved: t('Aprobada', 'Approved'),
+    rejected: t('Rechazada', 'Rejected'),
+  })[state] || state;
   const failure = error => ({
-    401: t('Usuario o contraseña incorrectos.', 'Incorrect username or password.'),
-    403: t('Sesión vencida o cuenta sin acceso al portafolio.', 'Session expired or account lacks portfolio access.'),
-    413: supabaseEnabled
-      ? t('El límite es de 50 MB por archivo y 100 MB en total.', 'The limit is 50 MB per file and 100 MB total.')
-      : t('Los archivos superan 100 MB en total.', 'Files exceed 100 MB in total.'),
-    400: t('Revisa la unidad, el título, la descripción, el aprendizaje y los archivos.', 'Check the unit, title, description, learning and files.'),
+    400: t('Revisa los datos y adjunta archivos PDF, JPEG, PNG o WebP.', 'Check the form and attach PDF, JPEG, PNG, or WebP files.'),
+    401: t('Correo o contraseña incorrectos.', 'Incorrect email or password.'),
+    403: t('La cuenta no tiene acceso o la sesión venció.', 'The account lacks access or the session expired.'),
+    409: t('El envío cambió. Actualiza la lista e inténtalo nuevamente.', 'The submission changed. Refresh the list and try again.'),
+    413: t('El límite es de 50 MB por archivo y 100 MB en total.', 'The limit is 50 MB per file and 100 MB total.'),
   })[error.message] || t('No se pudo completar la operación.', 'The operation could not be completed.');
+  const setLoading = () => { panel.innerHTML = `<p role="status">${t('Cargando portal…', 'Loading portal…')}</p>`; };
+  setLoading();
 
   function loginForm() {
     panel.innerHTML = `<form class="card form">
       <h2>${t('Iniciar sesión', 'Sign in')}</h2>
-      <label>${supabaseEnabled ? t('Correo electrónico', 'Email address') : t('Usuario', 'Username')}
-        <input name="username" type="${supabaseEnabled ? 'email' : 'text'}" required autocomplete="username" maxlength="200"></label>
-      <label>${t('Contraseña', 'Password')}<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
+      <label>${t('Correo electrónico', 'Email address')}
+        <input name="username" type="email" required autocomplete="username" maxlength="254"></label>
+      <label>${t('Contraseña', 'Password')}<input name="password" type="password" required autocomplete="current-password"></label>
       <button class="btn primary">${t('Entrar', 'Sign in')}</button>
       <p class="status" role="status"></p>
     </form>`;
@@ -66,181 +70,326 @@ export function renderPortal(panel, t) {
       const button = form.querySelector('button');
       button.disabled = true;
       try {
-        const session = await post('login', Object.fromEntries(new FormData(form)));
-        if (!disposed) loadSession(session);
+        const session = await post('login', JSON.stringify(Object.fromEntries(new FormData(form))));
+        if (present()) loadSession(session);
       } catch (error) {
         form.querySelector('.status').textContent = failure(error);
-      } finally {
-        button.disabled = false;
-      }
+      } finally { button.disabled = false; }
     };
+  }
+
+  function privateFiles(item) {
+    return `<ul>${item.files.map((file, i) => `
+      <li><button type="button" class="file-link text-button" data-file="${i}">${escape(file.filename)}</button></li>
+    `).join('')}</ul>`;
+  }
+
+  async function openOriginal(file, status) {
+    const preview = allowedFiles.includes(file.mime) ? window.open('about:blank', '_blank') : null;
+    if (preview) preview.opener = null;
+    try {
+      const data = await post('attachment', { path: file.path });
+      const url = URL.createObjectURL(new Blob([data], {
+        type: allowedFiles.includes(file.mime) ? file.mime : 'application/octet-stream',
+      }));
+      if (preview) preview.location.href = url;
+      else {
+        const download = document.createElement('a');
+        download.href = url;
+        download.download = file.filename;
+        download.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      if (preview) preview.close();
+      status.textContent = failure(error);
+    }
+  }
+
+  function card(item, coordinator) {
+    const date = item.created_at ? new Date(item.created_at) : null;
+    const formattedDate = date ? new Intl.DateTimeFormat(t('es', 'en'), {dateStyle: 'medium', timeZone: 'America/Panama'}).format(date) : '';
+    return `<article class="card portal-entry" data-entry="${escape(item.id)}">
+      <div class="section-head"><h3>${escape(item.title)}</h3><span class="entry-status ${escape(item.status)}">${escape(statusLabel(item.status))}</span></div>
+      <p>${escape(subjectLabel(item.subject, t))} · ${escape(unitLabel(item.unit, t))}${date ? ` · <time datetime="${escape(item.created_at)}">${formattedDate}</time>` : ''}</p>
+      ${coordinator ? `<p>${t('Estudiante', 'Student')} · ${escape(item.author)}</p>` : ''}
+      <p><strong>${t('Descripción', 'Description')}</strong><br>${escape(item.description)}</p>
+      <p><strong>${t('Qué aprendí', 'What I learned')}</strong><br>${escape(item.learning)}</p>
+      ${item.reason ? `<p class="status"><strong>${t('Motivo del rechazo', 'Reason for rejection')}</strong><br>${escape(item.reason)}</p>` : ''}
+      <h4>${t('Archivos adjuntos', 'Attachments')}</h4>
+      ${privateFiles(item)}
+      <div class="entry-actions">
+        ${!coordinator && item.status !== 'approved' ? `<button class="btn" type="button" data-action="edit">${t('Editar datos', 'Edit details')}</button>` : ''}
+        ${!coordinator && item.status === 'pending' ? `<button class="btn" type="button" data-action="delete">${t('Eliminar envío', 'Delete submission')}</button>` : ''}
+        ${coordinator && item.status === 'pending' ? `
+          <button class="btn primary" type="button" data-action="approve">${t('Aprobar y publicar', 'Approve and publish')}</button>
+          <button class="btn" type="button" data-action="reject">${t('Rechazar', 'Reject')}</button>` : ''}
+        ${coordinator && item.status === 'approved' ? `<button class="btn" type="button" data-action="withdraw">${t('Retirar publicación', 'Withdraw publication')}</button>` : ''}
+      </div>
+    </article>`;
+  }
+
+  function rejectionReason() {
+    return new Promise(resolve => {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'image-dialog';
+      dialog.innerHTML = `<form>
+        <label>${t('Motivo del rechazo', 'Reason for rejection')}
+          <textarea name="reason" required maxlength="1000"></textarea></label>
+        <div class="entry-actions">
+          <button type="button" class="btn">${t('Cancelar', 'Cancel')}</button>
+          <button class="btn primary">${t('Confirmar rechazo', 'Confirm rejection')}</button>
+        </div>
+      </form>`;
+      let reason = '';
+      dialog.querySelector('button').onclick = () => dialog.close();
+      const form = dialog.querySelector('form');
+      form.onsubmit = event => {
+        event.preventDefault();
+        reason = form.elements.reason.value.trim();
+        if (reason) dialog.close();
+        else form.elements.reason.focus();
+      };
+      dialog.addEventListener('close', () => { dialog.remove(); resolve(reason); }, {once:true});
+      panel.append(dialog);
+      dialog.showModal();
+    });
   }
 
   async function loadSession(session) {
-    if (disposed) return;
-    csrf = session.csrf;
+    if (!present()) return;
     const user = session.user;
     if (!user) return loginForm();
-    if (draft.owner !== user.id) Object.assign(draft, {owner: user.id, files: [], title: '', description: '', learning: '', subject: '', unit: ''});
+    if (draft.owner !== user.id) resetDraft(user.id);
     const coordinator = user.role === 'coordinator';
-    panel.innerHTML = `<div class="section-head"><h2>${coordinator ? t('Coordinación', 'Coordination') : t('Mis evidencias', 'My submissions')}</h2>
+    panel.innerHTML = `<div class="section-head"><div>
+      <h2>${coordinator ? t('Panel de coordinación', 'Coordination dashboard') : t('Mis evidencias', 'My submissions')}</h2>
+      <p class="muted">${escape(user.username)}</p></div>
       <button class="btn" id="logout" type="button">${t('Cerrar sesión', 'Sign out')}</button></div>
-      <p id="session-status" class="status" role="status"></p>
-      <div id="submission-form"></div><div id="submissions" class="stack"></div>`;
-    const status = panel.querySelector('#session-status');
+      ${coordinator ? '<div data-review-filters></div>' : `<div><button id="new-entry" class="btn primary" type="button">${t('Subir nueva evidencia', 'Upload new submission')}</button></div>`}
+      <p class="status" role="status" data-status></p>
+      <div id="submission-form" hidden></div><div id="submissions" class="stack"></div>`;
     const records = panel.querySelector('#submissions');
-    const logout = panel.querySelector('#logout');
-    logout.onclick = async () => {
+    const formContainer = panel.querySelector('#submission-form');
+    const status = panel.querySelector('[data-status]');
+    const newButton = panel.querySelector('#new-entry');
+    if (newButton) newButton.disabled = true;
+    let entries = [];
+    let catalog = [];
+    const criteria = new Map();
+    const active = () => present() && records.isConnected;
+    panel.querySelector('#logout').onclick = async () => {
       try {
         const next = await post('logout');
-        Object.assign(draft, {owner: null, files: [], title: '', description: '', learning: '', subject: '', unit: ''});
-        if (!disposed) loadSession(next);
+        resetDraft(null);
+        if (active()) loadSession(next);
       } catch (error) { status.textContent = failure(error); }
     };
-    const refresh = async () => {
-      const items = await api('submissions');
-      if (disposed || !records.isConnected) return;
-      records.innerHTML = items.length ? items.map(item => `
-        <article class="card"><h3>${escape(item.title)}</h3>
-          <p>${escape(item.subject)} · ${escape(item.unit)}${coordinator ? ' · ' + escape(item.username) : ''}</p>
-          <p>${item.status === 'pending' ? t('Sin publicar', 'Unpublished') : t('Publicada', 'Published')}</p>
-          ${item.description ? `<p><strong>${t('Descripción', 'Description')}</strong> · ${escape(item.description)}</p>` : ''}
-          ${item.learning ? `<p><strong>${t('Qué aprendí', 'What I learned')}</strong> · ${escape(item.learning)}</p>` : ''}
-          ${filesMarkup(item.files)}
-          ${!coordinator && item.status === 'pending' ? `<button type="button" class="btn primary" data-publish="${item.id}">${t('Publicar evidencia', 'Publish evidence')}</button>` : ''}
-        </article>`).join('') : `<p class="muted">${t('Todavía no hay envíos.', 'There are no submissions yet.')}</p>`;
-      records.querySelectorAll('[data-publish]').forEach(button => {
-        button.onclick = async () => {
-          if (!window.confirm(t('¿Publicar esta evidencia y sus archivos en el portafolio?', 'Publish this submission and its files in the portfolio?'))) return;
-          button.disabled = true;
-          try {
-            await post(`submissions/${button.dataset.publish}/publish`);
-            status.textContent = t('Evidencia publicada.', 'Submission published.');
-            await refresh();
-          } catch (error) {
-            status.textContent = failure(error);
-            button.disabled = false;
-          }
-        };
-      });
+    const drawList = () => {
+      const selected = entries.filter(entry => [...criteria].every(([field, value]) => !value || entry[field] === value));
+      records.innerHTML = selected.length ? selected.map(entry => card(entry, coordinator)).join('')
+        : `<p class="muted">${entries.length ? t('Ningún envío coincide con los filtros.', 'No submissions match the filters.') : t('Todavía no hay envíos.', 'There are no submissions yet.')}</p>`;
     };
-    const tasks = [refresh()];
-    if (!coordinator) tasks.push(api('catalog').then(catalog => {
-      if (!disposed && records.isConnected) uploadForm(panel.querySelector('#submission-form'), catalog, post, refresh);
-    }));
-    try { await Promise.all(tasks); } catch (error) { status.textContent = failure(error); }
+    const refresh = async () => {
+      const list = await api(coordinator ? 'review-list' : 'submissions');
+      if (!active()) return;
+      entries = list;
+      if (coordinator) {
+        const filters = panel.querySelector('[data-review-filters]');
+        const fields = [
+          ['author_id', t('Integrante', 'Team member'), new Map(entries.map(item => [item.author_id, item.author]))],
+          ['subject', t('Materia', 'Subject'), new Map(entries.map(item => [item.subject, subjectLabel(item.subject, t)]))],
+          ['unit', t('Unidad', 'Unit'), new Map(entries.map(item => [item.unit, unitLabel(item.unit, t)]))],
+          ['status', t('Estado', 'Status'), new Map(['pending','approved','rejected'].map(state => [state, statusLabel(state)]))],
+        ];
+        filters.innerHTML = `<div class="evidence-filters review-filters">${fields.map(([field, label, values]) => `
+          <label>${label}<select name="${field}"><option value="">${t('Todos', 'All')}</option>
+          ${[...values].map(([value, name]) => `<option value="${escape(value)}">${escape(name)}</option>`).join('')}</select></label>
+        `).join('')}</div>`;
+        filters.querySelectorAll('select').forEach(select => {
+          select.value = criteria.get(select.name) || '';
+          if (select.selectedIndex < 0) select.value = '';
+          criteria.set(select.name, select.value);
+          select.onchange = () => { criteria.set(select.name, select.value); drawList(); };
+        });
+      }
+      drawList();
+    };
+    const closeForm = () => {
+      resetDraft(user.id);
+      formContainer.hidden = true;
+      formContainer.innerHTML = '';
+      newButton.focus();
+    };
+    const showForm = (focus = true) => {
+      formContainer.hidden = false;
+      evidenceForm(formContainer, user, catalog, closeForm, async message => {
+        closeForm();
+        status.textContent = message;
+        await refresh();
+      });
+      if (focus) formContainer.querySelector('input')?.focus();
+    };
+    records.onclick = async event => {
+      const button = event.target.closest('button');
+      const entry = button && entries.find(item => item.id === button.closest('[data-entry]')?.dataset.entry);
+      if (!entry) return;
+      if (button.dataset.file !== undefined) return openOriginal(entry.files[Number(button.dataset.file)], status);
+      const decision = button.dataset.action;
+      if (decision === 'edit') {
+        resetDraft(user.id);
+        draft.open = true;
+        draft.edit = entry;
+        draft.fields = {title: entry.title, description: entry.description, learning: entry.learning,
+          subject: entry.subject, unit_id: String(entry.unit_id)};
+        return showForm();
+      }
+      if (decision === 'delete' && !window.confirm(t('¿Eliminar este envío pendiente?', 'Delete this pending submission?'))) return;
+      if (decision === 'withdraw' && !window.confirm(t('¿Retirar este trabajo de la galería?', 'Withdraw this work from the gallery?'))) return;
+      const reason = decision === 'reject' ? await rejectionReason() : '';
+      if (decision === 'reject' && !reason) return;
+      button.disabled = true;
+      status.textContent = t('Guardando cambios…', 'Saving changes…');
+      try {
+        const result = await (decision === 'delete'
+          ? post('delete', {entry: entry.id, expected_revision: entry.revision})
+          : post('review', {item: entry, decision, reason}));
+        status.textContent = result?.cleanupPending
+          ? t('Cambios guardados. Quedó pendiente limpiar archivos en Storage.', 'Changes saved. Storage cleanup is pending.')
+          : t('Cambios guardados.', 'Changes saved.');
+        await refresh();
+      } catch (error) {
+        status.textContent = failure(error);
+        if (error.message === '409') await refresh().catch(() => {});
+      } finally { button.disabled = false; }
+    };
+    try {
+      const initialTasks = [refresh()];
+      if (!coordinator) initialTasks.push(api('catalog').then(rows => {
+        if (!active()) return;
+        catalog = rows;
+        newButton.disabled = false;
+        newButton.onclick = () => {
+          if (!draft.open || draft.edit) resetDraft(user.id);
+          draft.open = true;
+          showForm();
+        };
+        if (draft.open) showForm(false);
+      }));
+      await Promise.all(initialTasks);
+    } catch (error) { status.textContent = failure(error); }
   }
 
-  function uploadForm(container, catalog, postSubmission, refresh) {
+  function evidenceForm(container, user, catalog, cancel, saved) {
+    const groups = groupBy(catalog, 'subject');
+    const edit = draft.edit;
+    const options = (value, label) => `<option value="${escape(value)}">${escape(label)}</option>`;
+    const choose = options('', t('Selecciona una opción', 'Select an option'));
     if (!catalog.length) {
       container.innerHTML = `<div class="card"><p>${t('Las materias y unidades están pendientes de configuración.', 'Subjects and units still need to be configured.')}</p></div>`;
       return;
     }
-    const subjects = groupBy(catalog, 'subject');
-    const empty = t('Selecciona una opción', 'Select an option');
     container.innerHTML = `<form class="card form">
-      <h3>${t('Nueva evidencia', 'New submission')}</h3>
-      <label>${t('Título', 'Title')}<input name="title" maxlength="160" required></label>
-      <label>${t('Descripción', 'Description')}<textarea name="description" maxlength="2000" required></textarea></label>
-      <label>${t('Qué aprendí', 'What I learned')}<textarea name="learning" maxlength="2000" required></textarea></label>
-      <label>${t('Materia', 'Subject')}<select name="subject" required><option value="">${empty}</option>
-        ${[...subjects.keys()].map(subject => `<option>${escape(subject)}</option>`).join('')}</select></label>
+      <h3>${edit ? t('Editar evidencia', 'Edit submission') : t('Nueva evidencia', 'New submission')}</h3>
+      <p><strong>${t('Autor', 'Author')}</strong> · ${escape(user.username)}</p>
+      <label>${t('Título del trabajo', 'Work title')}<input name="title" maxlength="160" required></label>
+      <label>${t('Materia', 'Subject')}<select name="subject" required>${choose}
+        ${subjectNames.filter(subject => groups.has(subject)).map(subject => options(subject, subjectLabel(subject, t))).join('')}</select></label>
       <label>${t('Unidad', 'Unit')}<select name="unit_id" required></select></label>
-      <label>${supabaseEnabled
-        ? t('Archivos (hasta 10, 50 MB por archivo y 100 MB en total)', 'Files (up to 10, 50 MB per file and 100 MB total)')
-        : t('Archivos (hasta 10 y 100 MB en total)', 'Files (up to 10 and 100 MB total)')}
-        <input type="file" multiple aria-describedby="file-status"></label>
-      <ul id="file-list"></ul>
-      <p class="muted">${t('Al publicar, los archivos y los datos del trabajo se harán públicos en el portafolio.',
-        'Publishing makes the submission details and its files public in the portfolio.')}</p>
-      <button class="btn primary">${t('Publicar', 'Publish')}</button>
-      <p id="file-status" class="status" role="status"></p>
+      <details class="unit-guide" open hidden><summary>${t('Guía de unidades de Habilidades Digitales', 'Digital Skills unit guide')}</summary>
+        <ul>${digitalGuide.map((item, i) => `<li><strong>${unitLabel('Unidad ' + ['I','II','III','IV','V'][i], t)}</strong> · ${t(...item)}</li>`).join('')}</ul></details>
+      <label>${t('Descripción del trabajo', 'Work description')}<textarea name="description" maxlength="2000" required></textarea></label>
+      <label>${t('Qué aprendí', 'What I learned')}<textarea name="learning" maxlength="2000" required></textarea></label>
+      ${edit ? `<p>${t('Archivos adjuntos', 'Attachments')}</p><ul>${edit.files.map(file => `<li>${escape(file.filename)}</li>`).join('')}</ul>` : `
+        <label>${t('Archivos adjuntos (1 a 10, PDF, JPEG, PNG o WebP)', 'Attachments (1 to 10, PDF, JPEG, PNG, or WebP)')}
+          <input type="file" multiple accept="${allowedFiles.join(',')}" aria-describedby="upload-limits"></label>
+        <p id="upload-limits" class="muted">${t('Hasta 50 MB por archivo y 100 MB por envío.', 'Up to 50 MB per file and 100 MB per submission.')}</p><ul data-files></ul>`}
+      <div class="entry-actions">
+        <button class="btn primary" type="submit">${edit ? t('Guardar y enviar a revisión', 'Save and submit for review') : t('Enviar a revisión', 'Submit for review')}</button>
+        <button class="btn" type="button" data-cancel>${t('Cancelar', 'Cancel')}</button>
+      </div>
+      <p class="status" role="status"></p>
     </form>`;
     const form = container.querySelector('form');
-    const {title, description, learning, subject, unit_id: unit} = form.elements;
-    const picker = form.querySelector('[type=file]');
-    const list = form.querySelector('ul');
+    const {subject, unit_id: unit, title, description, learning} = form.elements;
+    const guide = form.querySelector('.unit-guide');
     const status = form.querySelector('.status');
-    const button = form.querySelector('button:not([type])');
-    const populateUnits = () => {
-      unit.innerHTML = `<option value="">${empty}</option>` +
-        (subjects.get(subject.value) || []).map(row => `<option value="${row.id}">${escape(row.unit)}</option>`).join('');
+    const submit = form.querySelector('[type=submit]');
+    const picker = form.querySelector('[type=file]');
+    const updateUnits = () => {
+      unit.innerHTML = choose + (groups.get(subject.value) || []).map(row => options(row.id, unitLabel(row.unit, t))).join('');
+      unit.value = draft.fields.unit_id || '';
       unit.disabled = !subject.value;
-      unit.value = draft.unit;
+      guide.hidden = subject.value !== 'Habilidades Digitales';
     };
-    [title, description, learning].forEach(field => {
-      field.value = draft[field.name];
-      field.oninput = () => { draft[field.name] = field.value; };
+    [subject, title, description, learning].forEach(field => {
+      field.value = draft.fields[field.name] || '';
+      field.oninput = () => { draft.fields[field.name] = field.value; };
     });
-    subject.value = draft.subject;
-    populateUnits();
-    subject.onchange = () => {
-      draft.subject = subject.value;
-      draft.unit = '';
-      populateUnits();
-    };
-    unit.onchange = () => { draft.unit = unit.value; };
-    const fileList = () => {
-      list.innerHTML = draft.files.map((file, i) => `<li>${escape(file.name)}
-        <button type="button" class="btn" data-remove="${i}">${t('Quitar', 'Remove')}<span class="sr-only"> ${escape(file.name)}</span></button></li>`).join('');
-      list.querySelectorAll('button').forEach(remove => {
-        remove.onclick = () => {
-          draft.files.splice(Number(remove.dataset.remove), 1);
-          fileList();
-          picker.focus();
-        };
-      });
-    };
-    fileList();
-    picker.onchange = () => {
-      const next = draft.files.concat([...picker.files]);
-      picker.value = '';
-      if (supabaseEnabled && next.some(file => file.size > maxSupabaseFile)) {
-        status.textContent = failure(new Error('413'));
-        return;
-      }
-      if (next.length > limits.count || next.reduce((sum, file) => sum + file.size, 0) > limits.bytes) {
-        status.textContent = t('Máximo 10 archivos y 100 MB en total.', 'Maximum 10 files and 100 MB total.');
-        return;
-      }
-      draft.files = next;
-      status.textContent = '';
-      fileList();
-    };
+    subject.onchange = () => { draft.fields.subject = subject.value; draft.fields.unit_id = ''; updateUnits(); };
+    unit.onchange = () => { draft.fields.unit_id = unit.value; };
+    updateUnits();
+    form.querySelector('[data-cancel]').onclick = cancel;
+    if (picker) {
+      const list = form.querySelector('[data-files]');
+      const drawFiles = () => {
+        list.innerHTML = draft.files.map((file, index) => `<li>${escape(file.name)} <button type="button" class="btn" data-remove="${index}">
+          ${t('Quitar', 'Remove')}<span class="sr-only"> ${escape(file.name)}</span></button></li>`).join('');
+      };
+      list.onclick = event => {
+        const remove = event.target.closest('[data-remove]');
+        if (!remove) return;
+        draft.files.splice(Number(remove.dataset.remove), 1);
+        status.textContent = '';
+        drawFiles();
+        picker.focus();
+      };
+      picker.onchange = () => {
+        const next = [...draft.files, ...picker.files];
+        picker.value = '';
+        if (next.some(file => !file.size || !allowedFiles.includes(file.type))) {
+          status.textContent = failure(new Error('400'));
+        } else if (next.some(file => file.size > maxSupabaseFile) || next.reduce((sum, file) => sum + file.size, 0) > limits.bytes) {
+          status.textContent = failure(new Error('413'));
+        } else if (next.length > limits.count) {
+          status.textContent = t('Adjunta como máximo 10 archivos.', 'Attach no more than 10 files.');
+        } else {
+          draft.files = next;
+          drawFiles();
+          status.textContent = '';
+        }
+      };
+      drawFiles();
+    }
     form.onsubmit = async event => {
       event.preventDefault();
-      if (!draft.files.length) {
+      if (!edit && !draft.files.length) {
         status.textContent = t('Adjunta al menos un archivo.', 'Attach at least one file.');
         return;
       }
-      const body = new FormData();
-      [title, description, learning].forEach(field => body.set(field.name, field.value));
-      body.set('unit_id', unit.value);
-      draft.files.forEach(file => body.append('files', file));
-      button.disabled = true;
-      status.textContent = t('Publicando archivos…', 'Publishing files…');
+      const data = new FormData(form);
+      submit.disabled = true;
+      status.textContent = t('Enviando a revisión…', 'Submitting for review…');
       try {
-        await postSubmission('submissions', body);
-        Object.assign(draft, {files: [], title: '', description: '', learning: '', subject: '', unit: ''});
-        if (disposed) return;
-        form.reset();
-        populateUnits();
-        fileList();
-        status.textContent = t('Evidencia publicada en el portafolio.', 'Submission published in the portfolio.');
-        await refresh();
-      } catch (error) {
-        status.textContent = failure(error);
-      } finally {
-        button.disabled = false;
-      }
+        if (edit) await post('edit', {entry: edit.id, expected_revision: edit.revision, new_unit: Number(unit.value),
+          new_title: title.value, new_description: description.value, new_learning: learning.value});
+        else {
+          draft.files.forEach(file => data.append('files', file));
+          await post('submissions', data);
+        }
+        if (present()) await saved(t('Evidencia enviada. Estado: pendiente.', 'Submission sent. Status: pending.'));
+      } catch (error) { status.textContent = failure(error); }
+      finally { submit.disabled = false; }
     };
   }
 
-  api('session').then(loadSession).catch(error => {
-    if (!disposed) panel.textContent = error.message === '503' && !supabaseEnabled
-      ? t('El portal está pendiente de activación. En Vercel, configura SUPABASE_PUBLISHABLE_KEY en Production y vuelve a desplegar.',
-        'The portal is awaiting activation. In Vercel, set SUPABASE_PUBLISHABLE_KEY for Production and redeploy.')
-      : t('No se pudo abrir el portal.', 'Could not open the portal.');
-  });
+  if (!supabaseEnabled) {
+    panel.textContent = t('El portal está pendiente de activación. Configura la clave pública de Supabase y vuelve a desplegar.',
+      'The portal is awaiting activation. Configure the Supabase public key and redeploy.');
+  } else {
+    api('session').then(loadSession).catch(error => {
+      if (present()) panel.textContent = failure(error);
+    });
+  }
   return () => { disposed = true; };
 }

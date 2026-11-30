@@ -1,3 +1,4 @@
+import { subjectLabel as localSubject, subjectNames, unitLabel } from './curriculum.js';
 import { api, escape, fileUrl, filesMarkup, groupBy } from './portal.js';
 
 export const people = [
@@ -51,7 +52,7 @@ function evidenceCard(record, t, subjectLabel) {
     <dl class="evidence-meta">
       <div><dt>${t('Autor', 'Author')}</dt><dd>${escape(record.author || pending)}</dd></div>
       <div><dt>${t('Materia', 'Subject')}</dt><dd>${escape(subjectLabel(record.subject))}</dd></div>
-      <div><dt>${t('Unidad', 'Unit')}</dt><dd>${escape(record.unit)}</dd></div>
+      <div><dt>${t('Unidad', 'Unit')}</dt><dd>${escape(unitLabel(record.unit, t))}</dd></div>
     </dl>
     <p><strong>${t('Descripción', 'Description')}</strong><br>${escape(record.description || pending)}</p>
     <p><strong>${t('Qué aprendí', 'What I learned')}</strong><br>${escape(record.learning || pending)}</p>
@@ -59,7 +60,7 @@ function evidenceCard(record, t, subjectLabel) {
   </article>`;
 }
 
-export function renderPortfolio(panel, t, { projectTitle, subject, banner, credit }) {
+export function renderPortfolio(panel, t, { projectTitle, banner, credit }) {
   const labels = [
     ['materias', t('Materias', 'Subjects')],
     ['integrantes', t('Integrantes', 'Team')],
@@ -68,7 +69,7 @@ export function renderPortfolio(panel, t, { projectTitle, subject, banner, credi
   ];
   const pending = t('Evidencias pendientes de publicación', 'Evidence pending publication');
   const loading = t('Cargando evidencias…', 'Loading submissions…');
-  const subjectLabel = name => name === subject[0] ? t(...subject) : name;
+  const subjectLabel = name => localSubject(name, t);
   panel.innerHTML = `
     <section class="hero portfolio-hero">
       <img src="/static/${banner.file}" alt="${t(...banner.alt)}">
@@ -125,7 +126,7 @@ export function renderPortfolio(panel, t, { projectTitle, subject, banner, credi
     if (target) target.scrollIntoView({behavior: 'instant'});
   };
   const renderSubjects = (entries, catalog, failed = false) => {
-    const subjects = [...new Set([subject[0], ...catalog.map(item => item.subject), ...entries.map(item => item.subject)])];
+    const subjects = [...new Set([...subjectNames, ...catalog.map(item => item.subject), ...entries.map(item => item.subject)])];
     const slugs = new Map(subjects.map(name => [name, 'materia-' + Array.from(name, char => char.codePointAt(0).toString(16)).join('-')]));
     const subjectItems = groupBy(entries, 'subject');
     links.innerHTML = subjects.map(name => `<a class="btn" href="#${slugs.get(name)}">${escape(subjectLabel(name))}</a>`).join('');
@@ -156,7 +157,7 @@ export function renderPortfolio(panel, t, { projectTitle, subject, banner, credi
       const subjectEntries = subjectFilter.value ? subjectItems.get(subjectFilter.value) || [] : entries;
       if (resetUnits) {
         const units = [...new Set(subjectEntries.map(item => item.unit))];
-        unitFilter.innerHTML = option('', t('Todas las unidades', 'All units')) + units.map(unit => option(unit, unit)).join('');
+        unitFilter.innerHTML = option('', t('Todas las unidades', 'All units')) + units.map(unit => option(unit, unitLabel(unit, t))).join('');
       }
       const matching = unitFilter.value ? subjectEntries.filter(item => item.unit === unitFilter.value) : subjectEntries;
       status.textContent = matching.length
@@ -165,7 +166,7 @@ export function renderPortfolio(panel, t, { projectTitle, subject, banner, credi
       results.innerHTML = [...groupBy(matching, 'subject')].map(([name, records]) => `<div class="stack">
         <h3>${escape(subjectLabel(name))}</h3>
         ${[...groupBy(records, 'unit')].map(([unit, items]) => `<div class="stack evidence-unit">
-          <h4>${escape(unit)}</h4>
+          <h4>${escape(unitLabel(unit, t))}</h4>
           <div class="grid evidence-grid">${items.map(record => evidenceCard(record, t, subjectLabel)).join('')}</div>
         </div>`).join('')}
       </div>`).join('');

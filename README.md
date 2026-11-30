@@ -1,6 +1,6 @@
 # ¿Puede una inteligencia artificial crear software que ni siquiera sus creadores puedan proteger?
 
-Proyecto académico del ITSE, grupo CRA 14. El sitio usa Flask, SQLite y JavaScript.
+Proyecto académico del ITSE, grupo CRA 14. Flask sirve las páginas y el portal se conecta con Supabase Auth, Postgres y Storage.
 
 ## Desarrollo local
 
@@ -9,50 +9,37 @@ Desde la raíz del repositorio, con Python 3.12:
 ```sh
 python -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/flask --app app migrate
-.venv/bin/flask --app app run --host 0.0.0.0 --port 8000
+.venv/bin/flask --app app run --host 0.0.0.0 --port 3000
 ```
 
-Abre http://localhost:8000. Ejecuta `flask --app app migrate` también al actualizar una instalación existente. La migración crea o actualiza el esquema en `instance/portfolio.sqlite3` y puede ejecutarse de nuevo. Si ya hay datos, conserva una copia antes de aplicar futuras migraciones.
-
-## Configuración del portal
-
-Ejecuta los siguientes comandos desde la raíz, sustituyendo los marcadores por los datos confirmados. El comando de creación solicita la contraseña de forma interactiva. Crea una cuenta individual para cada integrante. La cuenta de coordinación es opcional y permite consultar los envíos.
-
-```sh
-.venv/bin/flask --app app user-add "<usuario-estudiante>" --public-name "<nombre autorizado>"
-.venv/bin/flask --app app user-add "<usuario-coordinacion>" --role coordinator
-.venv/bin/flask --app app unit-add "<materia>" "<unidad>"
-```
-
-Cada integrante inicia sesión con su propia cuenta, selecciona materia y unidad, escribe una descripción y lo que aprendió, y adjunta sus archivos. Puede consultar sus envíos en «Mis evidencias». Al pulsar «Publicar», los adjuntos y los datos del trabajo aparecen de inmediato en el portafolio. Los autores pueden publicar desde «Mis evidencias» los envíos antiguos que quedaron pendientes. Para atribuir trabajos a una cuenta existente, usa `flask --app app user-public-name "<usuario>" "<nombre autorizado>"`. El nombre de inicio de sesión es privado. La base incluye tanto los metadatos como el contenido de los archivos.
-
-Para publicar el portal se requiere un alojamiento con servidor WSGI, HTTPS y almacenamiento persistente. Configura `ITSE_DATA_DIR` para apuntar al volumen privado de SQLite, `ITSE_SECRET_KEY` como secreto persistente y `ITSE_HTTPS=1` tras activar HTTPS. El proxy debe admitir solicitudes de hasta 101 MB para acomodar los adjuntos y los metadatos del formulario. El servidor del comando de desarrollo está destinado a la revisión local.
-
-## Contenido pendiente
-
-Confirmar el nombre de pila de Tejeina y completar los perfiles de los cuatro integrantes. Registrar las materias y unidades, cargar las evidencias autorizadas y completar los resultados propios y las fichas de los anexos. La portada y el informe usan capturas de Visual Studio Code con atribución y licencia junto a cada imagen. El informe usa las fotografías entregadas como guía de contenido y estructura.
+Abre http://localhost:3000. Para probar el portal, configura localmente la misma variable de entorno descrita para Vercel. Las cuentas y envíos de SQLite históricos se conservan en disco y requieren una importación independiente para usarse con Supabase.
 
 ## Portal en Vercel con Supabase
 
-El portal de producción usa Supabase para las cuentas, la base de datos y los archivos. Las cargas van desde el navegador al bucket privado. El trabajo aparece en la galería cuando sus archivos y metadatos quedan publicados. El límite inicial es de 10 archivos por trabajo, 50 MB por archivo y 100 MB en total.
-
-1. En el proyecto [Supabase](https://supabase.com/dashboard/project/yyfnfmaprnywrgcikely), abre **SQL Editor → New query**, pega y ejecuta [`supabase/001_portfolio.sql`](supabase/001_portfolio.sql). Crea el catálogo, los perfiles, la galería y el bucket `itse-portfolio` con sus permisos.
-2. En **Authentication → Users**, usa **Add user → Create new user** para registrar un correo y una contraseña inicial por integrante. Desactiva el registro abierto en **Authentication → Sign In / Providers** si solo admitirás las cuentas del equipo. En esta web se accede con correo y contraseña.
-3. Asocia cada cuenta a su perfil autorizado y registra las unidades confirmadas en el SQL Editor. Sustituye los marcadores por los datos reales. Repite las consultas para cada cuenta y unidad.
+1. En el proyecto [Supabase](https://supabase.com/dashboard/project/yyfnfmaprnywrgcikely), abre **SQL Editor → New query**. Si el portal ya está configurado, ejecuta solo [`supabase/002_moderation.sql`](supabase/002_moderation.sql). En un proyecto nuevo, aplica [`001_portfolio.sql`](supabase/001_portfolio.sql) primero. La segunda migración agrega el flujo de revisión, aplica los permisos y registra las cuatro materias con las cinco unidades.
+2. En **Authentication → Users**, crea una cuenta por integrante y otra para coordinación con **Add user → Create new user**. Asigna un correo y una contraseña inicial. Desactiva el registro abierto en **Authentication → Sign In / Providers** para admitir solo las cuentas administradas.
+3. Vincula cada cuenta a su perfil. Para estudiantes ya vinculados, conserva el perfil existente. Para una cuenta nueva de coordinación, cambia los marcadores por sus datos y ejecuta la consulta:
 
    ```sql
-   INSERT INTO public.portfolio_profiles (id, display_name)
-   SELECT id, '<nombre público autorizado>'
-   FROM auth.users WHERE email = '<correo de la cuenta>'
-   ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name;
-
-   INSERT INTO public.portfolio_units (subject, unit)
-   VALUES ('Redacción de informes', '<nombre oficial de la unidad>')
-   ON CONFLICT (subject, unit) DO NOTHING;
+   INSERT INTO public.portfolio_profiles (id, display_name, role)
+   SELECT id, '<nombre autorizado>', 'coordinator'
+   FROM auth.users WHERE email = '<correo de coordinación>'
+   ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, role = EXCLUDED.role
+   RETURNING display_name, role;
    ```
 
-4. En Supabase, abre **Settings → API Keys** y copia la clave **Publishable** que empieza por `sb_publishable_`. En Vercel, abre el proyecto en **Settings → Environment Variables**. Añade `SUPABASE_PUBLISHABLE_KEY` a **Production** y ejecuta **Redeploy**. La URL del proyecto ya está configurada en la aplicación. El framework es Flask, el directorio es la raíz y la rama es `main`.
-5. Abre **Portal de estudiantes**, inicia sesión con una cuenta configurada y publica un primer trabajo autorizado. Verifica **Mis evidencias** y comprueba que el trabajo y sus archivos abren desde el portafolio en una sesión sin iniciar sesión.
+   Para vincular cuentas nuevas de estudiantes usa la misma consulta con el rol `student`.
+4. En **Vercel → Settings → Environment Variables**, conserva `SUPABASE_PUBLISHABLE_KEY` para **Production** con la clave que empieza por `sb_publishable_`. También se admite `SUPABASE_ANON_KEY` para la clave pública heredada del mismo proyecto. Vercel debe desplegar la rama `main`, con Flask y la raíz del repositorio como directorio. Si cambias una variable, vuelve a desplegar.
+5. Entra primero con un estudiante, selecciona una materia y unidad y envía un archivo. Entra con coordinación desde otra sesión y revisa el envío. Comprueba que solo aparezca en el portafolio después de aprobarlo.
 
-La clave publicable es visible en el navegador. Se recomienda la clave `sb_publishable_`. Si usas la clave pública heredada `anon` de este mismo proyecto, puedes guardarla en `SUPABASE_ANON_KEY`. Las claves privadas quedan fuera de la página. Las políticas de Supabase comprueban la identidad y limitan la publicación al propietario de cada archivo. Sin esta variable, Vercel sirve las páginas públicas. Las instalaciones existentes en SQLite conservan sus datos locales y requieren una migración independiente si se desea trasladarlos a Supabase.
+### Revisión y almacenamiento
+
+- Los envíos nuevos están pendientes. Cada envío admite de 1 a 10 archivos PDF, JPEG, PNG o WebP, hasta 100 MB en total y 50 MB por archivo con la configuración actual del bucket.
+- Los originales están en el bucket privado `itse-portfolio`. El estudiante y coordinación los abren con su sesión. Al aprobar, se crean copias independientes en `itse-portfolio-public`, un bucket privado con lectura autorizada solo para copias vigentes. La galería usa enlaces firmados de cinco minutos.
+- Al retirar un trabajo, vuelve a pendiente, desaparece de la galería y el portal elimina las copias. Si Storage falla al eliminarlas, una URL firmada previamente puede seguir funcionando hasta que venza. Los originales se conservan para revisión.
+- Los envíos ya existentes en Supabase vuelven a pendiente durante la primera aplicación de la migración, porque la versión anterior publicaba usando el original. Sus datos y adjuntos se conservan. Coordinación puede aprobarlos con las nuevas copias.
+- Los nombres autorizados se publican con los trabajos. Los correos se usan para el inicio de sesión.
+
+## Contenido pendiente
+
+Confirmar el nombre de pila de Tejeina y completar los perfiles de los cuatro integrantes. La portada y el informe usan capturas de Visual Studio Code con sus créditos.

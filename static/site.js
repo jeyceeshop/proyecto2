@@ -179,7 +179,7 @@ function render() {
   if (path === '/investigacion') research();
   else if (path === '/integrantes') main.innerHTML = team();
   else if (path === '/portafolio') {
-    disposePage = renderPortfolio(main, t, {projectTitle: title(), subject, banner: figures[7], credit: credit(figures[7])});
+    disposePage = renderPortfolio(main, t, {projectTitle: title(), banner: figures[7], credit: credit(figures[7])});
   } else if (path === '/portal') {
     main.innerHTML = pageHeading(label(active), t('Accede con tu cuenta para subir tus propias evidencias.', 'Sign in to upload your own work.')) +
       '<div id="workspace-panel" class="wrap section stack"></div>';
