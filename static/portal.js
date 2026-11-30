@@ -1,3 +1,5 @@
+import { maxSupabaseFile, supabaseApi, supabaseEnabled } from './supabase-portfolio.js';
+
 export const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
@@ -5,6 +7,7 @@ const draft = { files: [], title: '', description: '', learning: '', subject: ''
 const limits = { count: 10, bytes: 100_000_000 };
 
 export async function api(path, options = {}) {
+  if (supabaseEnabled) return supabaseApi(path, options);
   const response = await fetch('/api/' + path, options);
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
@@ -19,10 +22,15 @@ export function groupBy(items, key) {
   return groups;
 }
 
+export const fileUrl = file => file.path ? file.url : `/files/${file.id}`;
+
 export function filesMarkup(files) {
-  return `<ul>${files.map(file =>
-    `<li><a class="file-link" href="/files/${file.id}" target="_blank" rel="noopener">${escape(file.filename)}</a></li>`
-  ).join('')}</ul>`;
+  return `<ul>${files.map(file => {
+    const url = fileUrl(file);
+    return url
+      ? `<li><a class="file-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(file.filename)}</a></li>`
+      : `<li>${escape(file.filename)}</li>`;
+  }).join('')}</ul>`;
 }
 
 export function renderPortal(panel, t) {
@@ -36,15 +44,18 @@ export function renderPortal(panel, t) {
   });
   const failure = error => ({
     401: t('Usuario o contraseña incorrectos.', 'Incorrect username or password.'),
-    403: t('Sesión vencida o acceso restringido. Recarga la página.', 'Session expired or access restricted. Reload the page.'),
-    413: t('Los archivos superan 100 MB en total.', 'Files exceed 100 MB in total.'),
+    403: t('Sesión vencida o cuenta sin acceso al portafolio.', 'Session expired or account lacks portfolio access.'),
+    413: supabaseEnabled
+      ? t('El límite es de 50 MB por archivo y 100 MB en total.', 'The limit is 50 MB per file and 100 MB total.')
+      : t('Los archivos superan 100 MB en total.', 'Files exceed 100 MB in total.'),
     400: t('Revisa la unidad, el título, la descripción, el aprendizaje y los archivos.', 'Check the unit, title, description, learning and files.'),
   })[error.message] || t('No se pudo completar la operación.', 'The operation could not be completed.');
 
   function loginForm() {
     panel.innerHTML = `<form class="card form">
       <h2>${t('Iniciar sesión', 'Sign in')}</h2>
-      <label>${t('Usuario', 'Username')}<input name="username" required autocomplete="username" maxlength="200"></label>
+      <label>${supabaseEnabled ? t('Correo electrónico', 'Email address') : t('Usuario', 'Username')}
+        <input name="username" type="${supabaseEnabled ? 'email' : 'text'}" required autocomplete="username" maxlength="200"></label>
       <label>${t('Contraseña', 'Password')}<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
       <button class="btn primary">${t('Entrar', 'Sign in')}</button>
       <p class="status" role="status"></p>
@@ -135,7 +146,9 @@ export function renderPortal(panel, t) {
       <label>${t('Materia', 'Subject')}<select name="subject" required><option value="">${empty}</option>
         ${[...subjects.keys()].map(subject => `<option>${escape(subject)}</option>`).join('')}</select></label>
       <label>${t('Unidad', 'Unit')}<select name="unit_id" required></select></label>
-      <label>${t('Archivos (hasta 10 y 100 MB en total)', 'Files (up to 10 and 100 MB total)')}
+      <label>${supabaseEnabled
+        ? t('Archivos (hasta 10, 50 MB por archivo y 100 MB en total)', 'Files (up to 10, 50 MB per file and 100 MB total)')
+        : t('Archivos (hasta 10 y 100 MB en total)', 'Files (up to 10 and 100 MB total)')}
         <input type="file" multiple aria-describedby="file-status"></label>
       <ul id="file-list"></ul>
       <p class="muted">${t('Al publicar, los archivos y los datos del trabajo se harán públicos en el portafolio.',
@@ -182,6 +195,10 @@ export function renderPortal(panel, t) {
     picker.onchange = () => {
       const next = draft.files.concat([...picker.files]);
       picker.value = '';
+      if (supabaseEnabled && next.some(file => file.size > maxSupabaseFile)) {
+        status.textContent = failure(new Error('413'));
+        return;
+      }
       if (next.length > limits.count || next.reduce((sum, file) => sum + file.size, 0) > limits.bytes) {
         status.textContent = t('Máximo 10 archivos y 100 MB en total.', 'Maximum 10 files and 100 MB total.');
         return;
@@ -201,6 +218,7 @@ export function renderPortal(panel, t) {
       body.set('unit_id', unit.value);
       draft.files.forEach(file => body.append('files', file));
       button.disabled = true;
+      status.textContent = t('Publicando archivos…', 'Publishing files…');
       try {
         await postSubmission('submissions', body);
         Object.assign(draft, {files: [], title: '', description: '', learning: '', subject: '', unit: ''});
@@ -219,7 +237,7 @@ export function renderPortal(panel, t) {
   }
 
   api('session').then(loadSession).catch(error => {
-    if (!disposed) panel.textContent = error.message === '503'
+    if (!disposed) panel.textContent = error.message === '503' && !supabaseEnabled
       ? t('El portal requiere un servidor con almacenamiento persistente. En esta publicación puedes consultar el informe y los perfiles.',
         'The portal requires a server with persistent storage. The report and team profiles are available on this deployment.')
       : t('No se pudo abrir el portal.', 'Could not open the portal.');

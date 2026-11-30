@@ -154,7 +154,14 @@ def http_error(error):
 @app.get("/portafolio")
 @app.get("/portal")
 def page():
-    return render_template("index.html")
+    publishable_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+    if not publishable_key.startswith("sb_publishable_"):
+        publishable_key = ""
+    return render_template(
+        "index.html",
+        supabase_url="https://yyfnfmaprnywrgcikely.supabase.co",
+        supabase_key=publishable_key,
+    )
 
 
 @app.get("/api/session")

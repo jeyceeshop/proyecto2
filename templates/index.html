@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es"{% if supabase_key %} data-supabase-url="{{ supabase_url }}" data-supabase-key="{{ supabase_key }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">

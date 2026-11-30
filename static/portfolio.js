@@ -1,4 +1,4 @@
-import { api, escape, filesMarkup, groupBy } from './portal.js';
+import { api, escape, fileUrl, filesMarkup, groupBy } from './portal.js';
 
 export const people = [
   {name: 'Tejeina', givenNamePending: true},
@@ -28,13 +28,13 @@ export function profileCards(t, includeReflection = false) {
 }
 
 function galleryMarkup(record, t) {
-  const images = record.files.filter(file => file.mime.startsWith('image/'));
+  const images = record.files.filter(file => file.mime.startsWith('image/') && fileUrl(file));
   const docs = record.files.filter(file => !images.includes(file));
   const count = images.length;
   return `${count ? `<div class="gallery">
     ${images.map((file, i) => `<button type="button" class="evidence-image" ${i ? 'hidden' : ''}
       aria-label="${t('Ampliar imagen', 'Enlarge image')} · ${escape(file.filename)}">
-      <img loading="lazy" src="/files/${file.id}" alt="${t('Captura adjunta', 'Attached image')} · ${escape(file.filename)}">
+      <img loading="lazy" src="${escape(fileUrl(file))}" alt="${t('Captura adjunta', 'Attached image')} · ${escape(file.filename)}">
     </button>`).join('')}
     ${count > 1 ? `<div class="gallery-controls">
       <button class="btn" type="button" data-step="-1" aria-label="${t('Captura anterior', 'Previous image')}">←</button>

@@ -33,8 +33,26 @@ Para publicar el portal se requiere un alojamiento con servidor WSGI, HTTPS y al
 
 Confirmar el nombre de pila de Tejeina y completar los perfiles de los cuatro integrantes. Registrar las materias y unidades, cargar las evidencias autorizadas y completar los resultados propios y las fichas de los anexos. La portada y el informe usan capturas de Visual Studio Code con atribución y licencia junto a cada imagen. El informe usa las fotografías entregadas como guía de contenido y estructura.
 
-## Publicación en Vercel
+## Portal en Vercel con Supabase
 
-Importa el repositorio en Vercel con la rama de producción `main`, la raíz del repositorio como directorio del proyecto y Flask como framework. El punto de entrada es `app.py`.
+El portal de producción usa Supabase para las cuentas, la base de datos y los archivos. Las cargas van desde el navegador al bucket privado. El trabajo aparece en la galería cuando sus archivos y metadatos quedan publicados. El límite inicial es de 10 archivos por trabajo, 50 MB por archivo y 100 MB en total.
 
-Vercel sirve las páginas públicas y el portafolio vacío. El portal muestra un aviso porque su SQLite local requiere almacenamiento persistente. Además, el flujo de hasta 100 MB supera el límite de cuerpo de las funciones de Vercel. Para publicar con el portal completo, aloja la aplicación Flask en el servidor persistente descrito arriba. Una adaptación completa a Vercel requeriría una base de datos externa y carga directa a almacenamiento de objetos.
+1. En el proyecto [Supabase](https://supabase.com/dashboard/project/yyfnfmaprnywrgcikely), abre **SQL Editor → New query**, pega y ejecuta [`supabase/001_portfolio.sql`](supabase/001_portfolio.sql). Crea el catálogo, los perfiles, la galería y el bucket `itse-portfolio` con sus permisos.
+2. En **Authentication → Users**, usa **Add user → Create new user** para registrar un correo y una contraseña inicial por integrante. Desactiva el registro abierto en **Authentication → Sign In / Providers** si solo admitirás las cuentas del equipo. En esta web se accede con correo y contraseña.
+3. Asocia cada cuenta a su perfil autorizado y registra las unidades confirmadas en el SQL Editor. Sustituye los marcadores por los datos reales. Repite las consultas para cada cuenta y unidad.
+
+   ```sql
+   INSERT INTO public.portfolio_profiles (id, display_name)
+   SELECT id, '<nombre público autorizado>'
+   FROM auth.users WHERE email = '<correo de la cuenta>'
+   ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name;
+
+   INSERT INTO public.portfolio_units (subject, unit)
+   VALUES ('Redacción de informes', '<nombre oficial de la unidad>')
+   ON CONFLICT (subject, unit) DO NOTHING;
+   ```
+
+4. En Supabase, abre **Settings → API Keys** y copia la clave **Publishable** que empieza por `sb_publishable_`. En Vercel, abre el proyecto en **Settings → Environment Variables**. Añade `SUPABASE_PUBLISHABLE_KEY` a **Production** y ejecuta **Redeploy**. La URL del proyecto ya está configurada en la aplicación. El framework es Flask, el directorio es la raíz y la rama es `main`.
+5. Abre **Portal de estudiantes**, inicia sesión con una cuenta configurada y publica un primer trabajo autorizado. Verifica **Mis evidencias** y comprueba que el trabajo y sus archivos abren desde el portafolio en una sesión sin iniciar sesión.
+
+La clave publicable es visible en el navegador. Usa exclusivamente la clave `sb_publishable_`. Las políticas de Supabase comprueban la identidad y limitan la publicación al propietario de cada archivo. Sin esta variable, Vercel sirve las páginas públicas. Las instalaciones existentes en SQLite conservan sus datos locales y requieren una migración independiente si se desea trasladarlos a Supabase.
