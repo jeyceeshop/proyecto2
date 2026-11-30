@@ -52,8 +52,6 @@ function home() {
     <div class="strip"><dl class="wrap meta">
       <div><dt>${t('Institución', 'Institution')}</dt><dd>${institution()}</dd></div>
       <div><dt>${t('Grupo', 'Group')}</dt><dd>CRA 14</dd></div>
-      <div><dt>${t('Fecha', 'Date')}</dt><dd><time datetime="2026-10-26">${date()}</time></dd></div>
-      <div><dt>${t('Asignatura', 'Subject')}</dt><dd>${course()}</dd></div>
     </dl></div>
     <section class="wrap section">
       <div class="section-head"><h2>${t('Explora el proyecto', 'Explore the project')}</h2></div>
@@ -175,7 +173,7 @@ function render() {
       header.querySelector(`[data-lang="${language}"]`).focus();
     };
   });
-  footer.innerHTML = `<div class="wrap"><span>${institution()} · CRA 14</span><span>${course()} · 2026</span></div>`;
+  footer.innerHTML = `<div class="wrap"><span>${institution()} · CRA 14</span>${path === '/' ? '' : `<span>${course()} · 2026</span>`}</div>`;
   if (path === '/investigacion') research();
   else if (path === '/integrantes') main.innerHTML = team();
   else if (path === '/portafolio') {

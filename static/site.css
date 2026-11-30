@@ -42,7 +42,7 @@ p{margin:0 0 16px}
 .btn.primary{background:var(--green);border-color:var(--green);color:#102320}
 .credit{position:absolute;right:16px;bottom:10px;color:#d3ddda;font-size:11px}
 .strip{background:#152225;border-bottom:1px solid var(--border)}
-.meta{display:grid;grid-template-columns:1.5fr .65fr .75fr 1fr;padding-block:18px;gap:15px;margin-block:0}
+.meta{display:grid;grid-template-columns:1.5fr 1fr;padding-block:18px;gap:15px;margin-block:0}
 .meta div+div{border-left:1px solid var(--border);padding-left:22px}
 .meta dt{color:var(--green);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .meta dd{margin:4px 0 0;font-size:14px}
