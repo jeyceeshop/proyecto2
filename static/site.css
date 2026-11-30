@@ -114,3 +114,35 @@ select:disabled,.btn:disabled{opacity:.55;cursor:default}
   .article a,.muted,figcaption{color:#303030}
   .appendix-card,.research-figure{break-inside:avoid}
 }
+
+textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid #526664;border-radius:6px;padding:9px;min-height:82px;width:100%;resize:vertical}
+.portfolio-hero{min-height:340px}
+.portfolio-hero .wrap{padding-block:48px}
+.portfolio-hero .actions{gap:8px}
+.portfolio-hero p:not(.eyebrow){max-width:640px}
+.portfolio-body{padding-block:14px 36px}
+.portfolio-body>section{padding-block:30px;border-bottom:1px solid var(--border)}
+.portfolio-body>section:last-child{border-bottom:0}
+.subject-list{margin-top:18px}
+.profiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.profile summary,#reflexiones summary{cursor:pointer;color:var(--green);font-weight:650}
+#reflexiones details p{margin:12px 0 0}
+.contact-status{margin:16px 0 0}
+.avatar{display:block;position:relative;width:48px;height:48px;background:#1b3532;border:1px solid #397165;border-radius:50%;margin-bottom:14px}
+.avatar::before,.avatar::after{position:absolute;content:'';background:var(--green);left:50%;transform:translateX(-50%)}
+.avatar::before{width:11px;height:11px;top:10px;border-radius:50%}
+.avatar::after{width:22px;height:10px;bottom:10px;border-radius:12px 12px 4px 4px}
+.evidence-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:650px;margin-bottom:12px}
+.evidence-filters label{display:grid;gap:5px}
+.evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.evidence-unit h4,.evidence-card h5{margin:0;font-size:17px}
+.evidence-meta{display:flex;gap:8px 16px;flex-wrap:wrap}
+.evidence-meta dt{color:var(--green);font-size:13px}
+.evidence-meta dd{margin:0}
+.evidence-image{padding:0;border:0;border-radius:8px;width:100%;background:var(--bg);cursor:zoom-in}
+.image-dialog{width:min(950px,calc(100% - 32px));max-height:90vh;background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:12px}
+.image-dialog::backdrop{background:#000c}
+.image-dialog form{display:flex;justify-content:flex-end;margin-bottom:10px}
+.image-dialog img{max-height:72vh;width:100%;object-fit:contain}
+@media(max-width:1050px){.profiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.profiles,.evidence-grid,.evidence-filters{grid-template-columns:1fr}}

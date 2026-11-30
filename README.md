@@ -13,19 +13,19 @@ python -m venv .venv
 .venv/bin/flask --app app run --host 0.0.0.0 --port 8000
 ```
 
-Abre http://localhost:8000. La migración crea el esquema en `instance/portfolio.sqlite3` y puede ejecutarse de nuevo. Si ya hay datos, conserva una copia antes de aplicar futuras migraciones.
+Abre http://localhost:8000. Ejecuta `flask --app app migrate` también al actualizar una instalación existente. La migración crea o actualiza el esquema en `instance/portfolio.sqlite3` y puede ejecutarse de nuevo. Si ya hay datos, conserva una copia antes de aplicar futuras migraciones.
 
 ## Configuración del portal
 
-Ejecuta los siguientes comandos desde la raíz, sustituyendo los marcadores por los datos confirmados. El comando de creación solicita la contraseña de forma interactiva. Crea una cuenta individual para cada integrante y una para coordinación.
+Ejecuta los siguientes comandos desde la raíz, sustituyendo los marcadores por los datos confirmados. El comando de creación solicita la contraseña de forma interactiva. Crea una cuenta individual para cada integrante. La cuenta de coordinación es opcional y permite consultar los envíos.
 
 ```sh
-.venv/bin/flask --app app user-add "<usuario-estudiante>"
+.venv/bin/flask --app app user-add "<usuario-estudiante>" --public-name "<nombre autorizado>"
 .venv/bin/flask --app app user-add "<usuario-coordinacion>" --role coordinator
 .venv/bin/flask --app app unit-add "<materia>" "<unidad>"
 ```
 
-El estudiante inicia sesión, selecciona materia y unidad y adjunta archivos. Coordinación puede revisar los archivos desde su cuenta y aprobar cada envío. Al aprobarse, el título, la materia, la unidad y los adjuntos pasan al portafolio público. La base incluye tanto los metadatos como el contenido de los archivos.
+Cada integrante inicia sesión con su propia cuenta, selecciona materia y unidad, escribe una descripción y lo que aprendió, y adjunta sus archivos. Puede consultar sus envíos en «Mis evidencias». Al pulsar «Publicar», los adjuntos y los datos del trabajo aparecen de inmediato en el portafolio. Los autores pueden publicar desde «Mis evidencias» los envíos antiguos que quedaron pendientes. Para atribuir trabajos a una cuenta existente, usa `flask --app app user-public-name "<usuario>" "<nombre autorizado>"`. El nombre de inicio de sesión es privado. La base incluye tanto los metadatos como el contenido de los archivos.
 
 Para publicar el portal se requiere un alojamiento con servidor WSGI, HTTPS y almacenamiento persistente. Configura `ITSE_DATA_DIR` para apuntar al volumen privado de SQLite, `ITSE_SECRET_KEY` como secreto persistente y `ITSE_HTTPS=1` tras activar HTTPS. El proxy debe admitir solicitudes de hasta 101 MB para acomodar los adjuntos y los metadatos del formulario. El servidor del comando de desarrollo está destinado a la revisión local.
 

@@ -59,29 +59,43 @@ def close_db(_error):
 
 @app.cli.command("migrate")
 def migrate():
-    """Apply the initial schema once."""
+    """Apply pending database migrations."""
     with closing(connect()) as conn, conn:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version < 1:
-            script = (root / "migrations/001_initial.sql").read_text()
-            conn.executescript(f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version = 1;\nCOMMIT;")
+        for migration in sorted((root / "migrations").glob("*.sql")):
+            number = int(migration.name.split("_", 1)[0])
+            if number > version:
+                script = migration.read_text()
+                conn.executescript(f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")
     click.echo("Schema ready.")
 
 
 @app.cli.command("user-add")
 @click.argument("username")
 @click.option("--role", type=click.Choice(["student", "coordinator"]), default="student")
+@click.option("--public-name", default="", help="Authorized name for public attribution.")
 @click.password_option()
-def user_add(username, role, password):
+def user_add(username, role, public_name, password):
     """Provision an individual account."""
     if not username.strip() or len(password) < 12:
         raise click.ClickException("Use a username and a password of at least 12 characters.")
     with closing(connect()) as conn, conn:
         try:
-            conn.execute("INSERT INTO users (username,password_hash,role) VALUES (?,?,?)",
-                         (username.strip(), generate_password_hash(password), role))
+            conn.execute("INSERT INTO users (username,password_hash,role,public_name) VALUES (?,?,?,?)",
+                         (username.strip(), generate_password_hash(password), role, public_name.strip()))
         except sqlite3.IntegrityError as error:
             raise click.ClickException("Username already exists.") from error
+
+
+@app.cli.command("user-public-name")
+@click.argument("username")
+@click.argument("public_name")
+def user_public_name(username, public_name):
+    """Set or clear the authorized public attribution for an existing account."""
+    with closing(connect()) as conn, conn:
+        if not conn.execute("UPDATE users SET public_name=? WHERE username=?",
+                            (public_name.strip(), username)).rowcount:
+            raise click.ClickException("Account not found.")
 
 
 @app.cli.command("unit-add")
@@ -178,7 +192,8 @@ def catalog():
 
 def submissions(condition, parameters=()):
     rows = db().execute(
-        f"""SELECT submissions.id,title,status,subject,unit,username,created_at
+        f"""SELECT submissions.id,title,status,subject,unit,username,created_at,
+               public_name AS author,description,learning
         FROM submissions JOIN curriculum ON unit_id=curriculum.id JOIN users ON student_id=users.id
         WHERE {condition} ORDER BY submissions.id DESC""", parameters)
     result = []
@@ -216,16 +231,20 @@ def submit():
         abort(403)
     files = request.files.getlist("files")
     title = request.form.get("title", "").strip()
+    description = request.form.get("description", "").strip()
+    learning = request.form.get("learning", "").strip()
     unit_id = request.form.get("unit_id", type=int)
     if not title or len(title) > 160 or not 1 <= len(files) <= 10:
+        abort(400)
+    if not 1 <= len(description) <= 2000 or not 1 <= len(learning) <= 2000:
         abort(400)
     if not db().execute("SELECT 1 FROM curriculum WHERE id=?", (unit_id,)).fetchone():
         abort(400)
     total = 0
     with db():
         submission_id = db().execute(
-            "INSERT INTO submissions(student_id,unit_id,title) VALUES (?,?,?)",
-            (user["id"], unit_id, title)).lastrowid
+            "INSERT INTO submissions(student_id,unit_id,title,description,learning,status) VALUES (?,?,?,?,?,?)",
+            (user["id"], unit_id, title, description, learning, "approved")).lastrowid
         for file in files:
             content = file.stream.read(MAX_BYTES - total + 1)
             total += len(content)
@@ -240,20 +259,22 @@ def submit():
                 mime = "image/jpeg"
             elif content.startswith(b"RIFF") and content[8:12] == b"WEBP":
                 mime = "image/webp"
+            elif content.startswith(b"%PDF-"):
+                mime = "application/pdf"
             db().execute("INSERT INTO attachments(submission_id,filename,mime,content) VALUES (?,?,?,?)",
                          (submission_id, secure_filename(file.filename)[:200] or "file", mime, content))
-    return jsonify(id=submission_id, status="pending"), 201
+    return jsonify(id=submission_id, status="approved"), 201
 
 
-@app.post("/api/submissions/<int:submission_id>/approve")
-def approve(submission_id):
+@app.post("/api/submissions/<int:submission_id>/publish")
+def publish(submission_id):
     user = current_user()
-    if not user or user["role"] != "coordinator":
+    if not user or user["role"] != "student":
         abort(403)
     with db():
         changed = db().execute(
-            "UPDATE submissions SET status='approved', approved_by=? WHERE id=? AND status='pending'",
-            (user["id"], submission_id)).rowcount
+            "UPDATE submissions SET status='approved' WHERE id=? AND student_id=? AND status='pending'",
+            (submission_id, user["id"])).rowcount
     if not changed:
         abort(404)
     return jsonify(status="approved")
@@ -271,4 +292,4 @@ def attachment(file_id):
         if not user or (user["id"] != file["student_id"] and user["role"] != "coordinator"):
             abort(404)
     return send_file(BytesIO(file["content"]), mimetype=file["mime"], download_name=file["filename"],
-                     as_attachment=not file["mime"].startswith("image/"), max_age=0)
+                     as_attachment=not (file["mime"].startswith("image/") or file["mime"] == "application/pdf"), max_age=0)

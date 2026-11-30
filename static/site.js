@@ -1,5 +1,6 @@
 import { appendices, chapters, figures, references } from './research.js';
-import { renderPortfolio, renderPortal } from './portal.js';
+import { renderPortal } from './portal.js';
+import { profileCards, renderPortfolio } from './portfolio.js';
 
 const routes = [
   ['/', 'Inicio', 'Home'],
@@ -22,7 +23,8 @@ const titleParts = () => [
 ];
 const title = () => titleParts().join(' ');
 const institution = () => t('Instituto Técnico Superior Especializado', 'Specialized Higher Technical Institute');
-const course = () => t('Redacción de informes', 'Report Writing');
+const subject = ['Redacción de informes', 'Report Writing'];
+const course = () => t(...subject);
 const date = () => new Intl.DateTimeFormat(language, {dateStyle: 'long', timeZone: 'UTC'}).format(new Date('2026-10-26'));
 const cards = () => [
   [routes[1], '▤', t('El informe sobre los riesgos del código generado por inteligencia artificial.', 'The report on the risks of AI-generated code.')],
@@ -139,22 +141,8 @@ function research() {
 }
 
 function team() {
-  const pending = t('Pendiente', 'Pending');
-  const people = ['Tejeina', 'Yazzid Calderón', 'Eric Jaramillo', 'Michael Rodríguez'];
   return pageHeading(t('Integrantes', 'Team'), t('Equipo de investigación · CRA 14', 'Research team · CRA 14')) +
-    `<div class="wrap section grid">${people.map((name, i) => `
-      <article class="card profile">
-        <span class="icon" aria-hidden="true">${name.split(' ').map(part => part[0]).join('')}</span>
-        <h3>${name}</h3>
-        ${i === 0 ? `<p class="muted">${t('Nombre de pila por confirmar', 'Given name to be confirmed')}</p>` : ''}
-        <dl>
-          <dt>${t('Carrera', 'Program')}</dt><dd>${pending}</dd>
-          <dt>${t('Presentación', 'Introduction')}</dt><dd>${pending}</dd>
-          <dt>${t('Habilidades aplicadas', 'Skills applied')}</dt><dd><ol><li>${pending}</li><li>${pending}</li><li>${pending}</li></ol></dd>
-          <dt>${t('Aporte', 'Contribution')}</dt><dd>${pending}</dd>
-          <dt>${t('Reflexión', 'Reflection')}</dt><dd>${pending}</dd>
-        </dl>
-      </article>`).join('')}</div>`;
+    `<div class="wrap section">${profileCards(t, true)}</div>`;
 }
 
 function render() {
@@ -190,14 +178,12 @@ function render() {
   footer.innerHTML = `<div class="wrap"><span>${institution()} · CRA 14</span><span>${course()} · 2026</span></div>`;
   if (path === '/investigacion') research();
   else if (path === '/integrantes') main.innerHTML = team();
-  else if (path === '/portafolio' || path === '/portal') {
-    const portfolio = path === '/portafolio';
-    main.innerHTML = pageHeading(label(active), portfolio
-      ? t('Evidencias académicas aprobadas, por materia y unidad.', 'Approved academic work, organized by subject and unit.')
-      : t('Accede con tu cuenta para gestionar evidencias.', 'Sign in to manage submissions.')) +
+  else if (path === '/portafolio') {
+    disposePage = renderPortfolio(main, t, {projectTitle: title(), subject, banner: figures[7], credit: credit(figures[7])});
+  } else if (path === '/portal') {
+    main.innerHTML = pageHeading(label(active), t('Accede con tu cuenta para subir tus propias evidencias.', 'Sign in to upload your own work.')) +
       '<div id="workspace-panel" class="wrap section stack"></div>';
-    const panel = main.querySelector('#workspace-panel');
-    disposePage = (portfolio ? renderPortfolio : renderPortal)(panel, t);
+    disposePage = renderPortal(main.querySelector('#workspace-panel'), t);
   } else main.innerHTML = home();
 }
 
