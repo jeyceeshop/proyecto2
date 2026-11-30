@@ -1,0 +1,40 @@
+# ¿El enemigo dentro del código?
+
+Proyecto académico del ITSE, grupo CRA 14. El sitio usa Flask, SQLite y JavaScript.
+
+## Desarrollo local
+
+Desde la raíz del repositorio, con Python 3.12:
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/flask --app app migrate
+.venv/bin/flask --app app run --host 0.0.0.0 --port 8000
+```
+
+Abre http://localhost:8000. La migración crea el esquema en `instance/portfolio.sqlite3` y puede ejecutarse de nuevo. Si ya hay datos, conserva una copia antes de aplicar futuras migraciones.
+
+## Configuración del portal
+
+Ejecuta los siguientes comandos desde la raíz, sustituyendo los marcadores por los datos confirmados. El comando de creación solicita la contraseña de forma interactiva. Crea una cuenta individual para cada integrante y una para coordinación.
+
+```sh
+.venv/bin/flask --app app user-add "<usuario-estudiante>"
+.venv/bin/flask --app app user-add "<usuario-coordinacion>" --role coordinator
+.venv/bin/flask --app app unit-add "<materia>" "<unidad>"
+```
+
+El estudiante inicia sesión, selecciona materia y unidad y adjunta archivos. Coordinación puede revisar los archivos desde su cuenta y aprobar cada envío. Al aprobarse, el título, la materia, la unidad y los adjuntos pasan al portafolio público. La base incluye tanto los metadatos como el contenido de los archivos.
+
+Para publicar el portal se requiere un alojamiento con servidor WSGI, HTTPS y almacenamiento persistente. Configura `ITSE_DATA_DIR` para apuntar al volumen privado de SQLite, `ITSE_SECRET_KEY` como secreto persistente y `ITSE_HTTPS=1` tras activar HTTPS. El proxy debe admitir solicitudes de hasta 101 MB para acomodar los adjuntos y los metadatos del formulario. El servidor del comando de desarrollo está destinado a la revisión local.
+
+## Contenido pendiente
+
+Confirmar el nombre de pila de Tejeina y completar los perfiles de los cuatro integrantes. Registrar las materias y unidades, cargar las evidencias autorizadas y completar resultados, conclusiones y anexos. La portada ilustrativa fue generada con IA. El informe usa las fotografías entregadas como guía de contenido y estructura.
+
+## Publicación en Vercel
+
+Importa el repositorio en Vercel con la rama de producción `main`, la raíz del repositorio como directorio del proyecto y Flask como framework. El punto de entrada es `app.py`.
+
+Vercel sirve las páginas públicas y el portafolio vacío. El portal muestra un aviso porque su SQLite local requiere almacenamiento persistente. Además, el flujo de hasta 100 MB supera el límite de cuerpo de las funciones de Vercel. Para publicar con el portal completo, aloja la aplicación Flask en el servidor persistente descrito arriba. Una adaptación completa a Vercel requeriría una base de datos externa y carga directa a almacenamiento de objetos.
