@@ -1,4 +1,7 @@
+import base64
+import json
 import os
+import re
 import secrets
 import sqlite3
 from contextlib import closing
@@ -18,6 +21,7 @@ if not public_only:
     data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
 database = data_dir / "portfolio.sqlite3"
 
+SUPABASE_PROJECT = "yyfnfmaprnywrgcikely"
 MAX_BYTES = 100_000_000
 app.config.update(
     SECRET_KEY=os.environ.get("ITSE_SECRET_KEY"),
@@ -148,19 +152,34 @@ def http_error(error):
     return jsonify(error=error.code), error.code
 
 
+def supabase_public_key():
+    for variable in ("SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY"):
+        key = os.environ.get(variable, "").strip()
+        if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
+            return key
+        parts = key.split(".")
+        if len(parts) != 3 or not all(re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in parts):
+            continue
+        try:
+            payload = parts[1] + "=" * (-len(parts[1]) % 4)
+            claims = json.loads(base64.urlsafe_b64decode(payload))
+        except ValueError:
+            continue
+        if isinstance(claims, dict) and claims.get("role") == "anon" and claims.get("ref") == SUPABASE_PROJECT:
+            return key
+    return ""
+
+
 @app.get("/")
 @app.get("/investigacion")
 @app.get("/integrantes")
 @app.get("/portafolio")
 @app.get("/portal")
 def page():
-    publishable_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
-    if not publishable_key.startswith("sb_publishable_"):
-        publishable_key = ""
     return render_template(
         "index.html",
-        supabase_url="https://yyfnfmaprnywrgcikely.supabase.co",
-        supabase_key=publishable_key,
+        supabase_url=f"https://{SUPABASE_PROJECT}.supabase.co",
+        supabase_key=supabase_public_key(),
     )
 
 

@@ -238,8 +238,8 @@ export function renderPortal(panel, t) {
 
   api('session').then(loadSession).catch(error => {
     if (!disposed) panel.textContent = error.message === '503' && !supabaseEnabled
-      ? t('El portal requiere un servidor con almacenamiento persistente. En esta publicación puedes consultar el informe y los perfiles.',
-        'The portal requires a server with persistent storage. The report and team profiles are available on this deployment.')
+      ? t('El portal está pendiente de activación. En Vercel, configura SUPABASE_PUBLISHABLE_KEY en Production y vuelve a desplegar.',
+        'The portal is awaiting activation. In Vercel, set SUPABASE_PUBLISHABLE_KEY for Production and redeploy.')
       : t('No se pudo abrir el portal.', 'Could not open the portal.');
   });
   return () => { disposed = true; };
