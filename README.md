@@ -42,4 +42,4 @@ Abre http://localhost:3000. Para probar el portal, configura localmente la misma
 
 ## Contenido pendiente
 
-Confirmar el nombre de pila de Tejeina y completar los perfiles de los cuatro integrantes. La portada y el informe usan capturas de Visual Studio Code con sus créditos.
+Completar los perfiles de los cuatro integrantes. La portada y el informe usan capturas de Visual Studio Code con sus créditos.

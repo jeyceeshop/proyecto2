@@ -2,10 +2,10 @@ import { subjectLabel as localSubject, subjectNames, unitLabel } from './curricu
 import { api, escape, fileUrl, filesMarkup, groupBy } from './portal.js';
 
 export const people = [
-  {name: 'Tejeina', givenNamePending: true},
+  {name: 'Ivan Tejeira'},
   {name: 'Yazzid Calderón'},
   {name: 'Eric Jaramillo'},
-  {name: 'Michael Rodríguez'},
+  {name: 'Brian'},
 ];
 
 export function profileCards(t, includeReflection = false) {
@@ -14,7 +14,6 @@ export function profileCards(t, includeReflection = false) {
     <article class="card profile">
       <span class="avatar" aria-hidden="true"></span>
       <h3>${escape(person.name)}</h3>
-      ${person.givenNamePending ? `<p>${t('Nombre de pila por confirmar', 'Given name to be confirmed')}</p>` : ''}
       <p>${t('Carrera', 'Program')} · ${escape(person.program || pending)}</p>
       <details><summary>${t('Presentación, habilidades y aporte', 'Introduction, skills, and contribution')}</summary>
         <dl>
