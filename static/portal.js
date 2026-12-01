@@ -42,7 +42,7 @@ export function renderPortal(panel, t) {
   const post = (path, body) => api(path, { method: 'POST', body });
   const statusLabel = state => ({
     pending: t('Pendiente', 'Pending'),
-    approved: t('Aprobada', 'Approved'),
+    approved: t('Publicada', 'Published'),
     rejected: t('Rechazada', 'Rejected'),
   })[state] || state;
   const failure = error => ({
@@ -120,7 +120,9 @@ export function renderPortal(panel, t) {
       ${privateFiles(item)}
       <div class="entry-actions">
         ${!coordinator && item.status !== 'approved' ? `<button class="btn" type="button" data-action="edit">${t('Editar datos', 'Edit details')}</button>` : ''}
-        ${!coordinator && item.status === 'pending' ? `<button class="btn" type="button" data-action="delete">${t('Eliminar envío', 'Delete submission')}</button>` : ''}
+        ${!coordinator && item.status === 'pending' ? `
+          <button class="btn primary" type="button" data-action="publish">${t('Publicar evidencia', 'Publish submission')}</button>
+          <button class="btn" type="button" data-action="delete">${t('Eliminar envío', 'Delete submission')}</button>` : ''}
         ${coordinator && item.status === 'pending' ? `
           <button class="btn primary" type="button" data-action="approve">${t('Aprobar y publicar', 'Approve and publish')}</button>
           <button class="btn" type="button" data-action="reject">${t('Rechazar', 'Reject')}</button>` : ''}
@@ -245,6 +247,7 @@ export function renderPortal(panel, t) {
         return showForm();
       }
       if (decision === 'delete' && !window.confirm(t('¿Eliminar este envío pendiente?', 'Delete this pending submission?'))) return;
+      if (decision === 'publish' && !window.confirm(t('¿Publicar este trabajo y sus archivos en la galería?', 'Publish this work and its files in the gallery?'))) return;
       if (decision === 'withdraw' && !window.confirm(t('¿Retirar este trabajo de la galería?', 'Withdraw this work from the gallery?'))) return;
       const reason = decision === 'reject' ? await rejectionReason() : '';
       if (decision === 'reject' && !reason) return;
@@ -253,10 +256,12 @@ export function renderPortal(panel, t) {
       try {
         const result = await (decision === 'delete'
           ? post('delete', {entry: entry.id, expected_revision: entry.revision})
-          : post('review', {item: entry, decision, reason}));
+          : decision === 'publish' ? post('publish-owned', entry)
+            : post('review', {item: entry, decision, reason}));
         status.textContent = result?.cleanupPending
           ? t('Cambios guardados. Quedó pendiente limpiar archivos en Storage.', 'Changes saved. Storage cleanup is pending.')
-          : t('Cambios guardados.', 'Changes saved.');
+          : decision === 'publish' ? t('Evidencia publicada en el portafolio.', 'Submission published in the portfolio.')
+            : t('Cambios guardados.', 'Changes saved.');
         await refresh();
       } catch (error) {
         status.textContent = failure(error);
@@ -304,8 +309,10 @@ export function renderPortal(panel, t) {
         <label>${t('Archivos adjuntos (1 a 10, PDF, JPEG, PNG o WebP)', 'Attachments (1 to 10, PDF, JPEG, PNG, or WebP)')}
           <input type="file" multiple accept="${allowedFiles.join(',')}" aria-describedby="upload-limits"></label>
         <p id="upload-limits" class="muted">${t('Hasta 50 MB por archivo y 100 MB por envío.', 'Up to 50 MB per file and 100 MB per submission.')}</p><ul data-files></ul>`}
+      ${edit ? '' : `<p class="muted">${t('Tu trabajo y sus archivos aparecerán en la galería pública al publicar.',
+        'Your work and its files will appear in the public gallery when you publish.')}</p>`}
       <div class="entry-actions">
-        <button class="btn primary" type="submit">${edit ? t('Guardar y enviar a revisión', 'Save and submit for review') : t('Enviar a revisión', 'Submit for review')}</button>
+        <button class="btn primary" type="submit">${edit ? t('Guardar cambios', 'Save changes') : t('Publicar', 'Publish')}</button>
         <button class="btn" type="button" data-cancel>${t('Cancelar', 'Cancel')}</button>
       </div>
       <p class="status" role="status"></p>
@@ -369,7 +376,7 @@ export function renderPortal(panel, t) {
       }
       const data = new FormData(form);
       submit.disabled = true;
-      status.textContent = t('Enviando a revisión…', 'Submitting for review…');
+      status.textContent = edit ? t('Guardando cambios…', 'Saving changes…') : t('Publicando…', 'Publishing…');
       try {
         if (edit) await post('edit', {entry: edit.id, expected_revision: edit.revision, new_unit: Number(unit.value),
           new_title: title.value, new_description: description.value, new_learning: learning.value});
@@ -377,7 +384,10 @@ export function renderPortal(panel, t) {
           draft.files.forEach(file => data.append('files', file));
           await post('submissions', data);
         }
-        if (present()) await saved(t('Evidencia enviada. Estado: pendiente.', 'Submission sent. Status: pending.'));
+        if (present()) await saved(edit
+          ? t('Cambios guardados. Usa «Publicar evidencia» para mostrar el trabajo en el portafolio.',
+            'Changes saved. Use “Publish submission” to show the work in the portfolio.')
+          : t('Evidencia publicada en el portafolio.', 'Submission published in the portfolio.'));
       } catch (error) { status.textContent = failure(error); }
       finally { submit.disabled = false; }
     };

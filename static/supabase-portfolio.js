@@ -66,33 +66,35 @@ async function submit(db, form) {
 
   const entry = crypto.randomUUID();
   const store = db.storage.from(bucket);
-  const attemptedPaths = [];
+  const originals = [];
   try {
     for (const [index, file] of files.entries()) {
       const path = `${user.id}/${entry}/${index + 1}`;
-      attemptedPaths.push(path);
+      originals.push({path, ordinal: index + 1});
       const { error } = await store.upload(path, file, { upsert: false, cacheControl: '0' });
       if (error) throw new Error(Number(error.statusCode) === 413 ? '413' : '503');
     }
-    const { error } = await db.rpc('portfolio_publish', {
-      entry,
-      unit_id: Number(form.get('unit_id')),
-      title: form.get('title'),
-      description: form.get('description'),
-      learning: form.get('learning'),
-      filenames: files.map(file => file.name.slice(0, 200)),
-    });
-    if (error) {
-      // A response can be lost after the database committed the publication.
-      const { data } = await db.rpc('portfolio_feed', { mine: true });
-      if (!data?.some(record => record.id === entry)) {
-        throw new Error(error.code === '22023' ? '400' : error.code === '42501' ? '403' : '503');
+    await withPublicCopies(db, {id: entry, files: originals}, async copyRevision => {
+      try {
+        await rpc(db, 'portfolio_submit_direct', {
+          entry,
+          unit_id: Number(form.get('unit_id')),
+          title: form.get('title'),
+          description: form.get('description'),
+          learning: form.get('learning'),
+          filenames: files.map(file => file.name.slice(0, 200)),
+          copy_revision: copyRevision,
+        });
+      } catch (error) {
+        // Confirm whether an interrupted response still committed the submission.
+        if (error.message !== '503') throw error;
+        const mine = await feed(db, true);
+        if (!mine.some(record => record.id === entry && record.status === 'approved')) throw error;
       }
-    }
-    return { id: entry, status: 'pending' };
+    });
+    return { id: entry, status: 'approved' };
   } catch (error) {
-    // Storage policies permit cleanup of the account's unpublished objects only.
-    if (attemptedPaths.length) await store.remove(attemptedPaths).catch(() => {});
+    await removeFiles(db, bucket, originals.map(file => file.path)).catch(() => {});
     throw error;
   }
 }
@@ -109,31 +111,32 @@ async function removeFiles(db, target, paths) {
   if (error) return { cleanupPending: true };
 }
 
-async function reviewSubmission(db, { item, decision, reason }) {
-  const copyRevision = decision === 'approve' ? crypto.randomUUID() : null;
+async function withPublicCopies(db, item, action) {
+  const copyRevision = crypto.randomUUID();
   const copied = [];
-  let remove;
   try {
-    if (copyRevision) {
-      for (const file of item.files) {
-        const target = `${item.id}/${copyRevision}/${file.ordinal}`;
-        copied.push(target);
-        const { error } = await db.storage.from(bucket).copy(file.path, target, { destinationBucket: publicBucket });
-        if (error) throw new Error('503');
-      }
+    for (const file of item.files) {
+      const target = `${item.id}/${copyRevision}/${file.ordinal}`;
+      copied.push(target);
+      const { error } = await db.storage.from(bucket).copy(file.path, target, { destinationBucket: publicBucket });
+      if (error) throw new Error('503');
     }
-    remove = await rpc(db, 'portfolio_review', {
-      entry: item.id, decision, review_reason: reason || null,
-      copy_revision: copyRevision, expected_revision: item.revision,
-    });
+    return await action(copyRevision);
   } catch (error) {
-    // Storage policy protects active copies if publication committed before a timeout.
-    await removeFiles(db, publicBucket, copied);
+    // Public copies already referenced by a committed publication cannot be deleted here.
+    await removeFiles(db, publicBucket, copied).catch(() => {});
     throw error;
   }
-  return removeFiles(db, publicBucket, remove);
 }
 
+async function reviewSubmission(db, { item, decision, reason }) {
+  const review = copyRevision => rpc(db, 'portfolio_review', {
+    entry: item.id, decision, review_reason: reason || null,
+    copy_revision: copyRevision, expected_revision: item.revision,
+  });
+  const remove = decision === 'approve' ? await withPublicCopies(db, item, review) : await review(null);
+  return removeFiles(db, publicBucket, remove);
+}
 export async function supabaseApi(path, options) {
   const db = await client();
   switch (path) {
@@ -171,6 +174,12 @@ export async function supabaseApi(path, options) {
       return feed(db, false, true);
     case 'review':
       return reviewSubmission(db, options.body);
+    case 'publish-owned': {
+      const item = options.body;
+      return withPublicCopies(db, item, copyRevision => rpc(db, 'portfolio_publish_owned', {
+        entry: item.id, expected_revision: item.revision, copy_revision: copyRevision,
+      }));
+    }
     case 'edit':
       return rpc(db, 'portfolio_edit', options.body);
     case 'delete': {

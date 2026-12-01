@@ -16,8 +16,8 @@ Abre http://localhost:3000. Para probar el portal, configura localmente la misma
 
 ## Portal en Vercel con Supabase
 
-1. En el proyecto [Supabase](https://supabase.com/dashboard/project/yyfnfmaprnywrgcikely), abre **SQL Editor → New query**. Si el portal ya está configurado, ejecuta solo [`supabase/002_moderation.sql`](supabase/002_moderation.sql). En un proyecto nuevo, aplica [`001_portfolio.sql`](supabase/001_portfolio.sql) primero. La segunda migración agrega el flujo de revisión, aplica los permisos y registra las cuatro materias con las cinco unidades.
-2. En **Authentication → Users**, crea una cuenta por integrante y otra para coordinación con **Add user → Create new user**. Asigna un correo y una contraseña inicial. Desactiva el registro abierto en **Authentication → Sign In / Providers** para admitir solo las cuentas administradas.
+1. En el proyecto [Supabase](https://supabase.com/dashboard/project/yyfnfmaprnywrgcikely), abre **SQL Editor → New query**. Si ya aplicaste las dos primeras migraciones, ejecuta solo [`003_direct_publication.sql`](supabase/003_direct_publication.sql). En un proyecto nuevo, aplica [`001_portfolio.sql`](supabase/001_portfolio.sql), [`002_moderation.sql`](supabase/002_moderation.sql) y [`003_direct_publication.sql`](supabase/003_direct_publication.sql) en ese orden. La segunda migración registra las cuatro materias y sus cinco unidades. La tercera habilita la publicación directa.
+2. En **Authentication → Users**, crea una cuenta por integrante y, si el equipo gestionará publicaciones desde un panel, otra para coordinación con **Add user → Create new user**. Asigna un correo y una contraseña inicial. Desactiva el registro abierto en **Authentication → Sign In / Providers** para admitir solo las cuentas administradas.
 3. Vincula cada cuenta a su perfil. Para estudiantes ya vinculados, conserva el perfil existente. Para una cuenta nueva de coordinación, cambia los marcadores por sus datos y ejecuta la consulta:
 
    ```sql
@@ -30,14 +30,14 @@ Abre http://localhost:3000. Para probar el portal, configura localmente la misma
 
    Para vincular cuentas nuevas de estudiantes usa la misma consulta con el rol `student`.
 4. En **Vercel → Settings → Environment Variables**, conserva `SUPABASE_PUBLISHABLE_KEY` para **Production** con la clave que empieza por `sb_publishable_`. También se admite `SUPABASE_ANON_KEY` para la clave pública heredada del mismo proyecto. Vercel debe desplegar la rama `main`, con Flask y la raíz del repositorio como directorio. Si cambias una variable, vuelve a desplegar.
-5. Entra primero con un estudiante, selecciona una materia y unidad y envía un archivo. Entra con coordinación desde otra sesión y revisa el envío. Comprueba que solo aparezca en el portafolio después de aprobarlo.
+5. Entra con un estudiante, selecciona una materia y una unidad, adjunta un archivo y pulsa **Publicar**. Abre el portafolio en una sesión anónima y comprueba que el envío ya aparece.
 
 ### Revisión y almacenamiento
 
-- Los envíos nuevos están pendientes. Cada envío admite de 1 a 10 archivos PDF, JPEG, PNG o WebP, hasta 100 MB en total y 50 MB por archivo con la configuración actual del bucket.
-- Los originales están en el bucket privado `itse-portfolio`. El estudiante y coordinación los abren con su sesión. Al aprobar, se crean copias independientes en `itse-portfolio-public`, un bucket privado con lectura autorizada solo para copias vigentes. La galería usa enlaces firmados de cinco minutos.
+- Los envíos nuevos aparecen directamente en la galería al pulsar **Publicar**. Los estudiantes pueden publicar sus envíos que quedaron pendientes desde **Mis evidencias**. Cada envío admite de 1 a 10 archivos PDF, JPEG, PNG o WebP, hasta 100 MB en total y 50 MB por archivo con la configuración actual del bucket.
+- Los originales están en el bucket privado `itse-portfolio`. El estudiante y coordinación los abren con su sesión. Al publicar, se crean copias independientes en `itse-portfolio-public`, un bucket privado con lectura autorizada solo para copias vigentes. La galería usa enlaces firmados de cinco minutos.
 - Al retirar un trabajo, vuelve a pendiente, desaparece de la galería y el portal elimina las copias. Si Storage falla al eliminarlas, una URL firmada previamente puede seguir funcionando hasta que venza. Los originales se conservan para revisión.
-- Los envíos ya existentes en Supabase vuelven a pendiente durante la primera aplicación de la migración, porque la versión anterior publicaba usando el original. Sus datos y adjuntos se conservan. Coordinación puede aprobarlos con las nuevas copias.
+- Los envíos ya existentes en Supabase vuelven a pendiente durante la primera aplicación de la migración, porque la versión anterior publicaba usando el original. Sus datos y adjuntos se conservan. El autor puede publicarlos desde **Mis evidencias** con las nuevas copias.
 - Los nombres autorizados se publican con los trabajos. Los correos se usan para el inicio de sesión.
 
 ## Contenido pendiente
