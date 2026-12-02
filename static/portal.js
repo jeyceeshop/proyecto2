@@ -121,8 +121,8 @@ export function renderPortal(panel, t) {
       <div class="entry-actions">
         ${!coordinator && item.status !== 'approved' ? `<button class="btn" type="button" data-action="edit">${t('Editar datos', 'Edit details')}</button>` : ''}
         ${!coordinator && item.status === 'pending' ? `
-          <button class="btn primary" type="button" data-action="publish">${t('Publicar evidencia', 'Publish submission')}</button>
-          <button class="btn" type="button" data-action="delete">${t('Eliminar envío', 'Delete submission')}</button>` : ''}
+          <button class="btn primary" type="button" data-action="publish">${t('Publicar evidencia', 'Publish submission')}</button>` : ''}
+        ${!coordinator ? `<button class="btn" type="button" data-action="delete">${t('Eliminar evidencia', 'Delete submission')}</button>` : ''}
         ${coordinator && item.status === 'pending' ? `
           <button class="btn primary" type="button" data-action="approve">${t('Aprobar y publicar', 'Approve and publish')}</button>
           <button class="btn" type="button" data-action="reject">${t('Rechazar', 'Reject')}</button>` : ''}
@@ -246,7 +246,10 @@ export function renderPortal(panel, t) {
           subject: entry.subject, unit_id: String(entry.unit_id)};
         return showForm();
       }
-      if (decision === 'delete' && !window.confirm(t('¿Eliminar este envío pendiente?', 'Delete this pending submission?'))) return;
+      if (decision === 'delete' && !window.confirm(t(
+        '¿Eliminar esta evidencia y sus archivos? Si está publicada, también desaparecerá del portafolio.',
+        'Delete this submission and its files? If published, it will also disappear from the portfolio.'
+      ))) return;
       if (decision === 'publish' && !window.confirm(t('¿Publicar este trabajo y sus archivos en la galería?', 'Publish this work and its files in the gallery?'))) return;
       if (decision === 'withdraw' && !window.confirm(t('¿Retirar este trabajo de la galería?', 'Withdraw this work from the gallery?'))) return;
       const reason = decision === 'reject' ? await rejectionReason() : '';
@@ -258,10 +261,19 @@ export function renderPortal(panel, t) {
           ? post('delete', {entry: entry.id, expected_revision: entry.revision})
           : decision === 'publish' ? post('publish-owned', entry)
             : post('review', {item: entry, decision, reason}));
-        status.textContent = result?.cleanupPending
-          ? t('Cambios guardados. Quedó pendiente limpiar archivos en Storage.', 'Changes saved. Storage cleanup is pending.')
-          : decision === 'publish' ? t('Evidencia publicada en el portafolio.', 'Submission published in the portfolio.')
-            : t('Cambios guardados.', 'Changes saved.');
+        if (decision === 'delete') {
+          if (draft.edit?.id === entry.id) closeForm();
+          status.textContent = result?.cleanupPending
+            ? t('Evidencia eliminada del portal. Algunos archivos no se pudieron borrar del almacenamiento.',
+              'Submission deleted from the portal. Some files could not be removed from storage.')
+            : t('Evidencia eliminada.', 'Submission deleted.');
+        } else {
+          status.textContent = result?.cleanupPending
+            ? t('Cambios guardados. Queda pendiente borrar las copias del almacenamiento.',
+              'Changes saved. The copies are still pending removal from storage.')
+            : decision === 'publish' ? t('Evidencia publicada en el portafolio.', 'Submission published in the portfolio.')
+              : t('Cambios guardados.', 'Changes saved.');
+        }
         await refresh();
       } catch (error) {
         status.textContent = failure(error);
@@ -306,9 +318,15 @@ export function renderPortal(panel, t) {
       <label>${t('Descripción del trabajo', 'Work description')}<textarea name="description" maxlength="2000" required></textarea></label>
       <label>${t('Qué aprendí', 'What I learned')}<textarea name="learning" maxlength="2000" required></textarea></label>
       ${edit ? `<p>${t('Archivos adjuntos', 'Attachments')}</p><ul>${edit.files.map(file => `<li>${escape(file.filename)}</li>`).join('')}</ul>` : `
-        <label>${t('Archivos adjuntos (1 a 10, PDF, JPEG, PNG o WebP)', 'Attachments (1 to 10, PDF, JPEG, PNG, or WebP)')}
-          <input type="file" multiple accept="${allowedFiles.join(',')}" aria-describedby="upload-limits"></label>
-        <p id="upload-limits" class="muted">${t('Hasta 50 MB por archivo y 100 MB por envío.', 'Up to 50 MB per file and 100 MB per submission.')}</p><ul data-files></ul>`}
+        <fieldset class="upload-files">
+          <legend>${t('Archivos adjuntos', 'Attachments')}</legend>
+          <label>${t('Seleccionar archivos', 'Select files')}
+            <input type="file" multiple accept="${allowedFiles.join(',')}" aria-describedby="upload-limits"></label>
+          <p id="upload-limits" class="muted">${t('De 1 a 10 archivos PDF, JPEG, PNG o WebP. Hasta 50 MB por archivo y 100 MB por envío.',
+            'Select 1 to 10 PDF, JPEG, PNG, or WebP files. Up to 50 MB per file and 100 MB per submission.')}</p>
+          <p class="muted" data-file-count role="status"></p>
+          <ul class="upload-file-list" data-files></ul>
+        </fieldset>`}
       ${edit ? '' : `<p class="muted">${t('Tu trabajo y sus archivos aparecerán en la galería pública al publicar.',
         'Your work and its files will appear in the public gallery when you publish.')}</p>`}
       <div class="entry-actions">
@@ -336,20 +354,28 @@ export function renderPortal(panel, t) {
     subject.onchange = () => { draft.fields.subject = subject.value; draft.fields.unit_id = ''; updateUnits(); };
     unit.onchange = () => { draft.fields.unit_id = unit.value; };
     updateUnits();
-    form.querySelector('[data-cancel]').onclick = cancel;
+    const cancelButton = form.querySelector('[data-cancel]');
+    cancelButton.onclick = cancel;
+    const uploadFiles = form.querySelector('.upload-files');
     if (picker) {
       const list = form.querySelector('[data-files]');
+      const fileCount = form.querySelector('[data-file-count]');
       const drawFiles = () => {
-        list.innerHTML = draft.files.map((file, index) => `<li>${escape(file.name)} <button type="button" class="btn" data-remove="${index}">
-          ${t('Quitar', 'Remove')}<span class="sr-only"> ${escape(file.name)}</span></button></li>`).join('');
+        list.innerHTML = draft.files.map((file, index) => `<li><span>${escape(file.name)}</span>
+          <button type="button" class="btn" data-remove="${index}">
+            ${t('Quitar', 'Remove')}<span class="sr-only"> ${escape(file.name)}</span>
+          </button></li>`).join('');
+        fileCount.textContent = t(`Archivos seleccionados: ${draft.files.length}`, `Selected files: ${draft.files.length}`);
       };
       list.onclick = event => {
         const remove = event.target.closest('[data-remove]');
         if (!remove) return;
-        draft.files.splice(Number(remove.dataset.remove), 1);
+        const index = Number(remove.dataset.remove);
+        draft.files.splice(index, 1);
         status.textContent = '';
         drawFiles();
-        picker.focus();
+        const nextButton = list.querySelector(`[data-remove="${Math.min(index, draft.files.length - 1)}"]`);
+        (nextButton || picker).focus();
       };
       picker.onchange = () => {
         const next = [...draft.files, ...picker.files];
@@ -376,6 +402,8 @@ export function renderPortal(panel, t) {
       }
       const data = new FormData(form);
       submit.disabled = true;
+      cancelButton.disabled = true;
+      if (uploadFiles) uploadFiles.disabled = true;
       status.textContent = edit ? t('Guardando cambios…', 'Saving changes…') : t('Publicando…', 'Publishing…');
       try {
         if (edit) await post('edit', {entry: edit.id, expected_revision: edit.revision, new_unit: Number(unit.value),
@@ -389,7 +417,11 @@ export function renderPortal(panel, t) {
             'Changes saved. Use “Publish submission” to show the work in the portfolio.')
           : t('Evidencia publicada en el portafolio.', 'Submission published in the portfolio.'));
       } catch (error) { status.textContent = failure(error); }
-      finally { submit.disabled = false; }
+      finally {
+        submit.disabled = false;
+        cancelButton.disabled = false;
+        if (uploadFiles) uploadFiles.disabled = false;
+      }
     };
   }
 

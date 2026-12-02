@@ -183,8 +183,11 @@ export async function supabaseApi(path, options) {
     case 'edit':
       return rpc(db, 'portfolio_edit', options.body);
     case 'delete': {
-      const paths = await rpc(db, 'portfolio_delete_pending', options.body);
-      return removeFiles(db, bucket, paths);
+      const paths = await rpc(db, 'portfolio_delete_owned', options.body);
+      // Storage checks that the original still exists when authorizing removal of its public copy.
+      const cleanup = () => ({cleanupPending: true});
+      const copies = await removeFiles(db, publicBucket, paths.copies).catch(cleanup);
+      return copies || removeFiles(db, bucket, paths.originals).catch(cleanup);
     }
     case 'attachment': {
       const { data, error } = await db.storage.from(bucket).download(options.body.path);

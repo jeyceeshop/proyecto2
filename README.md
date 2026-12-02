@@ -16,7 +16,7 @@ Abre http://localhost:3000. Para probar el portal, configura localmente la misma
 
 ## Portal en Vercel con Supabase
 
-1. En el proyecto [Supabase](https://supabase.com/dashboard/project/yyfnfmaprnywrgcikely), abre **SQL Editor → New query**. Si ya aplicaste las dos primeras migraciones, ejecuta solo [`003_direct_publication.sql`](supabase/003_direct_publication.sql). En un proyecto nuevo, aplica [`001_portfolio.sql`](supabase/001_portfolio.sql), [`002_moderation.sql`](supabase/002_moderation.sql) y [`003_direct_publication.sql`](supabase/003_direct_publication.sql) en ese orden. La segunda migración registra las cuatro materias y sus cinco unidades. La tercera habilita la publicación directa.
+1. En el proyecto [Supabase](https://supabase.com/dashboard/project/yyfnfmaprnywrgcikely), abre **SQL Editor → New query**. Si el portal ya publica directamente, ejecuta solo [`004_delete_own_evidence.sql`](supabase/004_delete_own_evidence.sql). En un proyecto nuevo, aplica las migraciones [001](supabase/001_portfolio.sql), [002](supabase/002_moderation.sql), [003](supabase/003_direct_publication.sql) y [004](supabase/004_delete_own_evidence.sql) en orden.
 2. En **Authentication → Users**, crea una cuenta por integrante y, si el equipo gestionará publicaciones desde un panel, otra para coordinación con **Add user → Create new user**. Asigna un correo y una contraseña inicial. Desactiva el registro abierto en **Authentication → Sign In / Providers** para admitir solo las cuentas administradas.
 3. Vincula cada cuenta a su perfil. Para estudiantes ya vinculados, conserva el perfil existente. Para una cuenta nueva de coordinación, cambia los marcadores por sus datos y ejecuta la consulta:
 
@@ -36,6 +36,7 @@ Abre http://localhost:3000. Para probar el portal, configura localmente la misma
 
 - Los envíos nuevos aparecen directamente en la galería al pulsar **Publicar**. Los estudiantes pueden publicar sus envíos que quedaron pendientes desde **Mis evidencias**. Cada envío admite de 1 a 10 archivos PDF, JPEG, PNG o WebP, hasta 100 MB en total y 50 MB por archivo con la configuración actual del bucket.
 - Los originales están en el bucket privado `itse-portfolio`. El estudiante y coordinación los abren con su sesión. Al publicar, se crean copias independientes en `itse-portfolio-public`, un bucket privado con lectura autorizada solo para copias vigentes. La galería usa enlaces firmados de cinco minutos.
+- Los estudiantes pueden eliminar sus evidencias desde **Mis evidencias**. Se quita el envío de la galería y se borran las copias y los originales. Si la limpieza de archivos falla, el portal muestra un aviso.
 - Al retirar un trabajo, vuelve a pendiente, desaparece de la galería y el portal elimina las copias. Si Storage falla al eliminarlas, una URL firmada previamente puede seguir funcionando hasta que venza. Los originales se conservan para revisión.
 - Los envíos ya existentes en Supabase vuelven a pendiente durante la primera aplicación de la migración, porque la versión anterior publicaba usando el original. Sus datos y adjuntos se conservan. El autor puede publicarlos desde **Mis evidencias** con las nuevas copias.
 - Los nombres autorizados se publican con los trabajos. Los correos se usan para el inicio de sesión.

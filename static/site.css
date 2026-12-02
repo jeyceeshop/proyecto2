@@ -160,3 +160,8 @@ textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid #52
 .unit-guide summary{cursor:pointer;color:var(--green)}
 .unit-guide li{margin:6px 0}
 .image-dialog form:has(textarea){display:grid;gap:12px;justify-content:stretch}
+
+.upload-files{min-width:0;margin:0 0 16px;padding:10px 12px;border:1px solid var(--border);border-radius:8px}
+.upload-file-list{list-style:none;padding:0;margin:0}
+.upload-file-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding-block:6px;border-top:1px solid var(--border)}
+.upload-file-list span{overflow-wrap:anywhere}
